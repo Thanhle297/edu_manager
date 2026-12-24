@@ -747,6 +747,8 @@ export const boardingAttendance = sqliteTable(
     markedBy: text("marked_by")
       .notNull()
       .references(() => user.id, { onDelete: "restrict" }),
+    /** Lúc lưu gần nhất; null với bản ghi có từ trước khi thêm cột. */
+    updatedAt: timestamp("updated_at"),
   },
   (t) => [
     uniqueIndex("boarding_attendance_unique").on(t.studentId, t.date),

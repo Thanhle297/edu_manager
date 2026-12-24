@@ -1,0 +1,1 @@
+ALTER TABLE `boarding_attendance` ADD `updated_at` integer;
