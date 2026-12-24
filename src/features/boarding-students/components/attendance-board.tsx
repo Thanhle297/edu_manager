@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useHydrated } from "@/features/auth/components/use-hydrated";
+import { useHydrated } from "@/components/use-hydrated";
 import { addDays, formatDate, weekdayLabel, weekdayOf, type AttendanceStatus } from "@/domain";
 import { cn } from "@/lib/utils";
 

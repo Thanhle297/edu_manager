@@ -23,7 +23,7 @@ import {
   describeUsage,
   write,
   type Usage,
-} from "@/features/catalog/usage";
+} from "@/lib/usage";
 import { formatPeriods, sumPeriods } from "@/domain";
 import { ActionError, runAction, type ActionResult } from "@/lib/action";
 import { assertCanDeactivateStaff, requireAdmin } from "@/server/authz";

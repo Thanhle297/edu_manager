@@ -18,7 +18,7 @@ import { addMonths } from "@/domain";
 
 import type { getPayReport } from "../queries";
 import { formatVnd } from "../schemas";
-import { PrintButton } from "./print-button";
+import { PrintButton } from "@/components/print-button";
 
 type Report = Awaited<ReturnType<typeof getPayReport>>;
 

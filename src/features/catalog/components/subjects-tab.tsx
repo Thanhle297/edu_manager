@@ -3,12 +3,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
-import { TextField } from "@/features/auth/components/text-field";
+import { TextField } from "@/components/text-field";
 
 import { deleteSubject, saveSubject } from "../actions";
 import type { SubjectRow } from "../queries";
 import { subjectSchema } from "../schemas";
-import { FormDialog } from "./form-kit";
+import { FormDialog } from "@/components/form-kit";
 import { SimpleCatalog } from "./simple-catalog";
 
 function SubjectForm({ row, onClose }: { row: SubjectRow | null; onClose: () => void }) {

@@ -20,7 +20,7 @@ import { formatPeriods, sumPeriods } from "@/domain";
 import { saveCurriculum } from "../actions";
 import type { CurriculumCell, SubjectRow } from "../queries";
 import { GRADES, MAX_PERIODS, numberProblem, parseNumber } from "../schemas";
-import { runWithToast } from "./form-kit";
+import { runWithToast } from "@/components/form-kit";
 
 const keyOf = (subjectId: number, grade: number) => `${subjectId}-${grade}`;
 

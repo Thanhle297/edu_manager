@@ -7,7 +7,7 @@ import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import type { ActionResult } from "@/lib/action";
 
-import { DeleteDialog, RowActions } from "./form-kit";
+import { DeleteDialog, RowActions } from "@/components/form-kit";
 
 export function SimpleCatalog<T extends { id: number }>({
   rows,

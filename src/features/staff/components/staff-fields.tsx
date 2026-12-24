@@ -5,8 +5,8 @@ import { Controller, useForm, type UseFormReturn } from "react-hook-form";
 import type { z } from "zod";
 
 import { FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
-import { TextField } from "@/features/auth/components/text-field";
-import { CheckboxField, SelectField } from "@/features/catalog/components/form-kit";
+import { TextField } from "@/components/text-field";
+import { CheckboxField, SelectField } from "@/components/form-kit";
 
 import type { StaffDetail, StaffFormOptions } from "../queries";
 import { STAFF_KIND_LABELS, staffSchema } from "../schemas";

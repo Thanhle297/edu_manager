@@ -11,8 +11,8 @@ import { FieldError, FieldGroup } from "@/components/ui/field";
 
 import { authClient } from "../client";
 import { authErrorMessage } from "../messages";
-import { TextField } from "./text-field";
-import { useHydrated } from "./use-hydrated";
+import { TextField } from "@/components/text-field";
+import { useHydrated } from "@/components/use-hydrated";
 
 const schema = z.object({
   email: z.string().trim().pipe(z.email("Nhập email hợp lệ.")),

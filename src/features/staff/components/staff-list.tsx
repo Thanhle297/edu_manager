@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { FormDialog } from "@/features/catalog/components/form-kit";
+import { FormDialog } from "@/components/form-kit";
 
 import { saveStaff } from "../actions";
 import type { StaffFormOptions, StaffRow } from "../queries";

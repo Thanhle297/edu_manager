@@ -12,8 +12,8 @@ import { FieldError, FieldGroup } from "@/components/ui/field";
 import { authClient } from "../client";
 import { authErrorMessage } from "../messages";
 import { changePasswordSchema } from "../schemas";
-import { TextField } from "./text-field";
-import { useHydrated } from "./use-hydrated";
+import { TextField } from "@/components/text-field";
+import { useHydrated } from "@/components/use-hydrated";
 
 const EMPTY = { currentPassword: "", newPassword: "", confirmPassword: "" };
 

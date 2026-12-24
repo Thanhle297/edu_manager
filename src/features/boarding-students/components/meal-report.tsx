@@ -4,7 +4,7 @@ import { PrinterIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useHydrated } from "@/features/auth/components/use-hydrated";
+import { useHydrated } from "@/components/use-hydrated";
 import { formatDate, type MealCounts, type MealGroup } from "@/domain";
 
 function GroupTable({ title, groups, total }: { title: string; groups: MealGroup[]; total: MealCounts["total"] }) {

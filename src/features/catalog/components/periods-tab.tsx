@@ -3,12 +3,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
-import { TextField } from "@/features/auth/components/text-field";
+import { TextField } from "@/components/text-field";
 
 import { deletePeriodTime, savePeriodTime } from "../actions";
 import type { PeriodTimeRow } from "../queries";
 import { periodTimeSchema, SESSION_LABELS } from "../schemas";
-import { FormDialog, SelectField } from "./form-kit";
+import { FormDialog, SelectField } from "@/components/form-kit";
 import { SimpleCatalog } from "./simple-catalog";
 
 const nameOf = (row: PeriodTimeRow) =>

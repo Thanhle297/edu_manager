@@ -23,7 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useHydrated } from "@/features/auth/components/use-hydrated";
+import { useHydrated } from "@/components/use-hydrated";
 import { addDays, formatDate, weekdayLabel, weekdayOf, type DutyStatus } from "@/domain";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +32,7 @@ import type { BoardDuty, WeekBoard } from "../queries";
 import { BOARDING_KIND_LABELS, DUTY_STATUS_LABELS, formatVnd } from "../schemas";
 import { AddDutyDialog, type Cell } from "./add-duty-dialog";
 import { CopyWeekDialog } from "./copy-week-dialog";
-import { useReturnFocus } from "./use-return-focus";
+import { useReturnFocus } from "@/components/use-return-focus";
 
 interface DayChange {
   date: string;

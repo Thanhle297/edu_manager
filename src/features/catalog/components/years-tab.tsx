@@ -17,7 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatDate, formatPeriods } from "@/domain";
-import { TextField } from "@/features/auth/components/text-field";
+import { TextField } from "@/components/text-field";
 
 import {
   copyFromPreviousYear,
@@ -29,7 +29,7 @@ import {
 } from "../actions";
 import type { SchoolYearRow, SemesterRow } from "../queries";
 import { createYearSchema, semesterSchema, updateYearSchema } from "../schemas";
-import { DeleteDialog, FormDialog, ReturnFocus, runWithToast } from "./form-kit";
+import { DeleteDialog, FormDialog, ReturnFocus, runWithToast } from "@/components/form-kit";
 
 function CreateYearForm({ onClose }: { onClose: () => void }) {
   const form = useForm({

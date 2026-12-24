@@ -29,7 +29,7 @@ import {
   type AccountValues,
 } from "../schemas";
 import { AccountFields } from "./account-fields";
-import { TextField } from "./text-field";
+import { TextField } from "@/components/text-field";
 
 /** Mật khẩu vừa đặt, chỉ giữ trong bộ nhớ trình duyệt để hiện một lần. */
 export type IssuedPassword = { title: string; email: string; password: string };

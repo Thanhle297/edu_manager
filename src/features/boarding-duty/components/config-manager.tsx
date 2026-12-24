@@ -31,11 +31,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { TextField } from "@/features/auth/components/text-field";
-import { useHydrated } from "@/features/auth/components/use-hydrated";
+import { TextField } from "@/components/text-field";
+import { useHydrated } from "@/components/use-hydrated";
 import type { ActionResult } from "@/lib/action";
 
-import { useReturnFocus } from "./use-return-focus";
+import { useReturnFocus } from "@/components/use-return-focus";
 import { deleteLocation, deleteShift, saveLocation, saveShift } from "../actions";
 import type { LocationRow, ShiftRow } from "../queries";
 import {

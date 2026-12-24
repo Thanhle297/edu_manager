@@ -5,12 +5,12 @@ import { Controller, useForm } from "react-hook-form";
 
 import { FieldError } from "@/components/ui/field";
 import { formatPeriods } from "@/domain";
-import { TextField } from "@/features/auth/components/text-field";
+import { TextField } from "@/components/text-field";
 
 import { deleteDutyType, saveDutyType } from "../actions";
 import type { DutyTypeRow } from "../queries";
 import { dutyTypeSchema } from "../schemas";
-import { CheckboxField, FormDialog } from "./form-kit";
+import { CheckboxField, FormDialog } from "@/components/form-kit";
 import { SimpleCatalog } from "./simple-catalog";
 
 function DutyTypeForm({ row, onClose }: { row: DutyTypeRow | null; onClose: () => void }) {

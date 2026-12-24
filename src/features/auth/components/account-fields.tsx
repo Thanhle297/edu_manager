@@ -14,7 +14,7 @@ import {
 
 import type { StaffOption } from "../queries";
 import { USER_ROLE_LABELS, type AccountValues } from "../schemas";
-import { TextField } from "./text-field";
+import { TextField } from "@/components/text-field";
 
 const NO_STAFF = "none";
 

@@ -8,8 +8,8 @@ import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useHydrated } from "@/features/auth/components/use-hydrated";
-import { useReturnFocus } from "@/features/boarding-duty/components/use-return-focus";
+import { useHydrated } from "@/components/use-hydrated";
+import { useReturnFocus } from "@/components/use-return-focus";
 
 import type { StudentList, StudentRow } from "../queries";
 import { IMPORT_PATH } from "../schemas";

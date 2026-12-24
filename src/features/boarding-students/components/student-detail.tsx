@@ -10,8 +10,8 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useHydrated } from "@/features/auth/components/use-hydrated";
-import { useReturnFocus } from "@/features/boarding-duty/components/use-return-focus";
+import { useHydrated } from "@/components/use-hydrated";
+import { useReturnFocus } from "@/components/use-return-focus";
 import { addDays, formatDate, weekdayLabel } from "@/domain";
 import type { ActionResult } from "@/lib/action";
 

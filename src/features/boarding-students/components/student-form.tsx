@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { TextField } from "@/features/auth/components/text-field";
+import { TextField } from "@/components/text-field";
 
 import { saveStudent } from "../actions";
 import type { Option } from "../queries";

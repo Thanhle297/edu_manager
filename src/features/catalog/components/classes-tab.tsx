@@ -3,12 +3,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
-import { TextField } from "@/features/auth/components/text-field";
+import { TextField } from "@/components/text-field";
 
 import { deleteClass, saveClass } from "../actions";
 import type { ClassRow } from "../queries";
 import { classSchema, GRADES } from "../schemas";
-import { FormDialog, SelectField } from "./form-kit";
+import { FormDialog, SelectField } from "@/components/form-kit";
 import { SimpleCatalog } from "./simple-catalog";
 
 function ClassForm({

@@ -12,14 +12,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatPeriods } from "@/domain";
-import { TextField } from "@/features/auth/components/text-field";
+import { TextField } from "@/components/text-field";
 import {
   ActionForm,
   DeleteDialog,
   ReturnFocus,
   runWithToast,
   SelectField,
-} from "@/features/catalog/components/form-kit";
+} from "@/components/form-kit";
 
 import {
   addDuty,

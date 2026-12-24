@@ -41,7 +41,7 @@ import {
   subjectSchema,
   updateYearSchema,
 } from "./schemas";
-import { assertUnused, confirmation, countRows, describeUsage, write } from "./usage";
+import { assertUnused, confirmation, countRows, describeUsage, write } from "@/lib/usage";
 
 function found<T>(row: T | undefined): T {
   if (!row) throw new ActionError("Mục này không còn tồn tại. Hãy tải lại trang.");

@@ -80,11 +80,11 @@ Trang đặt `<ExportButton href="...">` (tạo ở T1). Route do T11 viết:
 **Hàm có sẵn, dùng lại, không viết bản khác:**
 - `@/lib/page-guard`: `requireAdminPage()`, `requireStaffPage()` ở dòng đầu mỗi page.
 - `@/server/authz`: `requireAdmin()`, `requireStaff()` ở dòng đầu mỗi hàm export trong `queries.ts`, `actions.ts`; `canMarkAttendance`, `visibleStudentIds`, `assertCanDeactivateStaff`.
-- `@/lib/action`: mọi Server Action viết `return runAction(async () => { await requireAdmin(); ... }, { unique, foreignKey })`, ném `ActionError(message, fieldErrors?)` cho lỗi nghiệp vụ.
+- `@/lib/action`: mọi Server Action viết `return runAction(async () => { await requireAdmin(); ... }, { unique, foreignKey })`, ném `ActionError(message, fieldErrors?)` cho lỗi nghiệp vụ. `@/lib/usage`: `write(db, run)` (transaction immediate rồi revalidate), `confirmation(message)` (máy chủ hỏi lại, `ActionForm` tự gửi lại kèm `confirmed: true`), `describeUsage`, `assertUnused`.
 - `@/lib/semester`: `getSelectedSemester()` (chỉ trang BGH; `null` thì hướng dẫn vào `/danh-muc`). `@/lib/today`: `today()`.
 - `@/db/client`: `getDb()`, kiểu `DbExecutor`. Kiểm tra rồi ghi thì gói trong `getDb().transaction((tx) => {...}, { behavior: "immediate" })`, callback đồng bộ. `@/db/errors`: `isUniqueViolation`, `isForeignKeyViolation`, `triggerViolation`.
 - `@/domain`: toàn bộ phép tính và kiểm tra xung đột. Không viết lại trong feature; thiếu thì báo.
-- `@/components`: `PageHeader`, `DataTable` (cột khai báo trong Client Component), `ConfirmDialog` (`onConfirm` trả `false` để giữ mở), `ExportButton`; form dùng `field` + `react-hook-form`. Component mới chỉ dùng cho feature thì đặt trong `components/` của feature đó.
+- `@/components`: `PageHeader`, `DataTable` (cột khai báo trong Client Component), `ConfirmDialog` (`onConfirm` trả `false` để giữ mở), `ExportButton`; `form-kit` (`FormDialog`, `ActionForm`, `SelectField`, `CheckboxField`, `DeleteDialog`, `RowActions`, `ReturnFocus`, `runWithToast`), `TextField`, `useHydrated`, `useReturnFocus` (trả tiêu điểm khi đóng hộp thoại mở bằng state), `PrintButton`; form dùng `field` + `react-hook-form`. Component mới chỉ dùng cho feature thì đặt trong `components/` của feature đó.
 - `e2e/helpers/auth`: `loginAs(page, "admin" | "homeroomTeacher" | "dutyTeacher")`. E2E mặc định hôm nay là 2027-01-13 (thứ Tư); dữ liệu mẫu ở `@/db/seed-data`.
 
 **Cách làm:**
@@ -92,6 +92,7 @@ Trang đặt `<ExportButton href="...">` (tạo ở T1). Route do T11 viết:
 - Server Action kiểm tra lại mọi quy tắc ở máy chủ, không tin dữ liệu giao diện gửi lên. Sửa xong gọi `revalidatePath`.
 - Mẫu tham khảo: `src/features/auth/`, `src/app/(admin)/tai-khoan/`, `e2e/auth.spec.ts`.
 - Mỗi task: viết spec e2e, tự xem ảnh chụp trang ở 1280px (trang GV thêm 375px), chạy đồng thời `npm run lint`, `npm run typecheck`, `npx vitest run <phạm vi của task>`. Lỗi typecheck ở feature của worker khác thì bỏ qua và ghi lại. Không commit, không sửa ngoài phạm vi, chỉ tắt tiến trình mình mở.
+- Log và script tạm đặt tên theo mã task (scratchpad dùng chung). Dữ liệu có thể đã bị người khác sửa sau lúc mở trang: gửi kèm trạng thái đang thấy, lệch thì từ chối và tải lại, không ghi đè âm thầm.
 - Báo cáo ngắn: file, export dùng chung, kết quả thật của lệnh, chỗ lệch với plan, điểm chưa chắc chắn.
 
 ---
