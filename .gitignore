@@ -1,0 +1,29 @@
+# thư viện
+node_modules
+
+# Next.js (kể cả thư mục build riêng của E2E: .next-<PORT>)
+.next*
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+tsconfig.e2e-*.json
+
+# dữ liệu
+/data/
+*.db*
+
+# biến môi trường
+.env*
+!.env.example
+
+# kiểm thử
+test-results
+playwright-report
+coverage
+
+# khác
+.codegraph/
+.DS_Store
+*.pem
+npm-debug.log*
