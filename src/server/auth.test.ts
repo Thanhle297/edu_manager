@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import * as schema from "@/db/schema";
 import { SEED_ACCOUNTS } from "@/db/seed-accounts";
 import { createTestDb, type TestDb } from "@/db/test-db";
-import { createAuth, type Auth } from "./auth";
+import { createAuth, SIGN_IN_ATTEMPTS_PER_MINUTE, type Auth } from "./auth";
 import { createTestAccounts, insertTestAccounts } from "./test-accounts";
 
 const ORIGIN = "http://localhost:3000";
@@ -438,18 +438,30 @@ describe("admin cuối cùng", () => {
   });
 });
 
-it("giới hạn số lần đăng nhập từ một địa chỉ", async () => {
-  const statuses: number[] = [];
-  for (let i = 0; i < 11; i++) {
-    const response = await call(
-      "/sign-in/email",
-      { email: "khong-co@example.com", password: "sai-mat-khau" },
-      { ip: "10.1.1.1" },
-    );
-    statuses.push(response.status);
-  }
-  expect(statuses.slice(0, 10)).toEqual(Array(10).fill(401));
-  expect(statuses[10]).toBe(429);
+describe("giới hạn số lần đăng nhập từ một địa chỉ", () => {
+  const max = SIGN_IN_ATTEMPTS_PER_MINUTE;
+  const attempt = async (ip: string) => {
+    const body = { email: "khong-co@example.com", password: "sai-mat-khau" };
+    return (await call("/sign-in/email", body, { ip })).status;
+  };
+
+  it("quá số lần thì bị chặn, địa chỉ khác không bị ảnh hưởng", { timeout: 30_000 }, async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i <= max; i++) statuses.push(await attempt("10.1.1.1"));
+    expect(statuses.slice(0, max)).toEqual(Array(max).fill(401));
+    expect(statuses[max]).toBe(429);
+    expect(await attempt("10.1.1.2")).toBe(401);
+  });
+
+  it("tự chèn địa chỉ giả vào X-Forwarded-For không tránh được", { timeout: 30_000 }, async () => {
+    for (let i = 0; i < max; i++) {
+      expect(await attempt(`192.0.2.${i}, 10.1.1.3, 127.0.0.1`)).toBe(401);
+    }
+    expect(await attempt("198.51.100.7, 10.1.1.3, 127.0.0.1")).toBe(429);
+    expect(await attempt("10.1.1.3")).toBe(429);
+    // Người khác đi qua cùng proxy vẫn đăng nhập bình thường.
+    expect(await attempt("198.51.100.7, 10.1.1.4, 127.0.0.1")).toBe(401);
+  });
 });
 
 describe("BETTER_AUTH_SECRET", () => {

@@ -1,12 +1,21 @@
-import { PageHeader } from "@/components/page-header";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
 
-export default function HomePage() {
-  return (
-    <main className="mx-auto w-full max-w-5xl p-4 sm:p-8">
-      <PageHeader
-        title="Quản lý phân công giảng dạy và bán trú"
-        description="Hệ thống đang được xây dựng."
-      />
-    </main>
-  );
+import { requireStaffPage } from "@/lib/page-guard";
+import { ForbiddenError, requireAdmin, UnauthenticatedError } from "@/server/authz";
+
+/** Trang gốc chỉ chuyển người dùng tới trang chính theo vai trò. */
+export default async function HomePage() {
+  await connection();
+  let isAdmin = false;
+  try {
+    await requireAdmin();
+    isAdmin = true;
+  } catch (error) {
+    if (error instanceof UnauthenticatedError) redirect("/dang-nhap");
+    if (!(error instanceof ForbiddenError)) throw error;
+  }
+  if (isAdmin) redirect("/tong-quan");
+  await requireStaffPage();
+  redirect("/lich-cua-toi");
 }

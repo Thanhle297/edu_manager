@@ -19,6 +19,8 @@ export const e2eEnv = {
   // Giá trị chỉ dùng cho kiểm thử, không dùng khi chạy thật.
   BETTER_AUTH_SECRET: "gia-tri-thu-chi-dung-cho-kiem-thu-e2e-0123456789",
   NEXT_TELEMETRY_DISABLED: "1",
+  // Thứ Tư của tuần có lịch trực mẫu, để spec không phụ thuộc ngày chạy.
+  E2E_TODAY: process.env.E2E_TODAY || "2027-01-13",
 };
 
 // Để spec và helper (chạy trong tiến trình Playwright) thấy cùng cấu hình với web.

@@ -17,6 +17,8 @@ import {
   type Actor,
 } from "./authz-core";
 
+/** Số lần đăng nhập tối đa mỗi phút từ một địa chỉ IP, tính cả lần đúng lẫn lần sai. */
+export const SIGN_IN_ATTEMPTS_PER_MINUTE = 30;
 export const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 128;
 
@@ -154,9 +156,15 @@ export function createAuth(db: Db) {
     rateLimit: {
       enabled: true,
       customRules: {
-        // Cả trường thường chung một địa chỉ IP nên nới hơn mức mặc định (3 lần/10 giây).
-        "/sign-in/email": { window: 60, max: 10 },
+        // Cả trường thường chung một địa chỉ IP và cùng đăng nhập đầu giờ, tính cả lần đúng.
+        "/sign-in/email": { window: 60, max: SIGN_IN_ATTEMPTS_PER_MINUTE },
       },
+    },
+    advanced: {
+      // Web chạy sau proxy ngược trên cùng máy: lấy địa chỉ do proxy ghi (bên phải chuỗi
+      // `X-Forwarded-For`), phần client tự chèn bên trái không có tác dụng. Vì vậy Next chỉ được
+      // nghe ở 127.0.0.1 (xem script `start`), không mở thẳng ra mạng.
+      ipAddress: { trustedProxies: ["127.0.0.1", "::1"] },
     },
     hooks: {
       /**

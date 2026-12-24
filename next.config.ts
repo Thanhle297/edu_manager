@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
   },
   // Không để `next dev` tự tạo/sửa AGENTS.md, CLAUDE.md trong dự án.
   agentRules: false,
+  // `next dev` in cả tham số Server Action ra màn hình, trong đó có mật khẩu tạm.
+  logging: { serverFunctions: false },
   experimental: {
     agentUpgrade: false,
   },
