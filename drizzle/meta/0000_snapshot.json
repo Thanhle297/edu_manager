@@ -1,0 +1,2727 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "cfa606c5-fad2-44d5-898a-f02157dcbd43",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "tables": {
+    "account": {
+      "name": "account",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "provider_id": {
+          "name": "provider_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "access_token": {
+          "name": "access_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "refresh_token": {
+          "name": "refresh_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "id_token": {
+          "name": "id_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "access_token_expires_at": {
+          "name": "access_token_expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "refresh_token_expires_at": {
+          "name": "refresh_token_expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "password": {
+          "name": "password",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "account_provider_unique": {
+          "name": "account_provider_unique",
+          "columns": [
+            "provider_id",
+            "account_id"
+          ],
+          "isUnique": true
+        },
+        "account_user_idx": {
+          "name": "account_user_idx",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "account_user_id_user_id_fk": {
+          "name": "account_user_id_user_id_fk",
+          "tableFrom": "account",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "boarding_attendance": {
+      "name": "boarding_attendance",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "marked_by": {
+          "name": "marked_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "boarding_attendance_unique": {
+          "name": "boarding_attendance_unique",
+          "columns": [
+            "student_id",
+            "date"
+          ],
+          "isUnique": true
+        },
+        "boarding_attendance_date_idx": {
+          "name": "boarding_attendance_date_idx",
+          "columns": [
+            "date"
+          ],
+          "isUnique": false
+        },
+        "boarding_attendance_marked_by_idx": {
+          "name": "boarding_attendance_marked_by_idx",
+          "columns": [
+            "marked_by"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "boarding_attendance_student_id_students_id_fk": {
+          "name": "boarding_attendance_student_id_students_id_fk",
+          "tableFrom": "boarding_attendance",
+          "tableTo": "students",
+          "columnsFrom": [
+            "student_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "boarding_attendance_marked_by_user_id_fk": {
+          "name": "boarding_attendance_marked_by_user_id_fk",
+          "tableFrom": "boarding_attendance",
+          "tableTo": "user",
+          "columnsFrom": [
+            "marked_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "boarding_attendance_date_check": {
+          "name": "boarding_attendance_date_check",
+          "value": "date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(date) IS date"
+        },
+        "boarding_attendance_status_check": {
+          "name": "boarding_attendance_status_check",
+          "value": "status IN ('present', 'excused', 'unexcused')"
+        }
+      }
+    },
+    "boarding_duties": {
+      "name": "boarding_duties",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "shift_id": {
+          "name": "shift_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "location_id": {
+          "name": "location_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "staff_id": {
+          "name": "staff_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'planned'"
+        },
+        "rate_vnd_snapshot": {
+          "name": "rate_vnd_snapshot",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "boarding_duties_unique": {
+          "name": "boarding_duties_unique",
+          "columns": [
+            "date",
+            "shift_id",
+            "staff_id"
+          ],
+          "isUnique": true
+        },
+        "boarding_duties_staff_idx": {
+          "name": "boarding_duties_staff_idx",
+          "columns": [
+            "staff_id",
+            "date"
+          ],
+          "isUnique": false
+        },
+        "boarding_duties_shift_idx": {
+          "name": "boarding_duties_shift_idx",
+          "columns": [
+            "shift_id"
+          ],
+          "isUnique": false
+        },
+        "boarding_duties_location_idx": {
+          "name": "boarding_duties_location_idx",
+          "columns": [
+            "location_id",
+            "date"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "boarding_duties_shift_id_boarding_shifts_id_fk": {
+          "name": "boarding_duties_shift_id_boarding_shifts_id_fk",
+          "tableFrom": "boarding_duties",
+          "tableTo": "boarding_shifts",
+          "columnsFrom": [
+            "shift_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "boarding_duties_location_id_boarding_locations_id_fk": {
+          "name": "boarding_duties_location_id_boarding_locations_id_fk",
+          "tableFrom": "boarding_duties",
+          "tableTo": "boarding_locations",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "boarding_duties_staff_id_staff_id_fk": {
+          "name": "boarding_duties_staff_id_staff_id_fk",
+          "tableFrom": "boarding_duties",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "staff_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "boarding_duties_date_check": {
+          "name": "boarding_duties_date_check",
+          "value": "date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(date) IS date"
+        },
+        "boarding_duties_status_check": {
+          "name": "boarding_duties_status_check",
+          "value": "status IN ('planned', 'done', 'absent')"
+        },
+        "boarding_duties_rate_check": {
+          "name": "boarding_duties_rate_check",
+          "value": "typeof(rate_vnd_snapshot) IN ('integer', 'null') AND rate_vnd_snapshot >= 0"
+        },
+        "boarding_duties_done_rate_check": {
+          "name": "boarding_duties_done_rate_check",
+          "value": "status <> 'done' OR rate_vnd_snapshot IS NOT NULL"
+        }
+      }
+    },
+    "boarding_enrollments": {
+      "name": "boarding_enrollments",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_date": {
+          "name": "from_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_date": {
+          "name": "to_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "weekdays": {
+          "name": "weekdays",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "meal_location_id": {
+          "name": "meal_location_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sleep_location_id": {
+          "name": "sleep_location_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "diet_note": {
+          "name": "diet_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "boarding_enrollments_student_idx": {
+          "name": "boarding_enrollments_student_idx",
+          "columns": [
+            "student_id",
+            "from_date"
+          ],
+          "isUnique": false
+        },
+        "boarding_enrollments_meal_idx": {
+          "name": "boarding_enrollments_meal_idx",
+          "columns": [
+            "meal_location_id"
+          ],
+          "isUnique": false
+        },
+        "boarding_enrollments_sleep_idx": {
+          "name": "boarding_enrollments_sleep_idx",
+          "columns": [
+            "sleep_location_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "boarding_enrollments_student_id_students_id_fk": {
+          "name": "boarding_enrollments_student_id_students_id_fk",
+          "tableFrom": "boarding_enrollments",
+          "tableTo": "students",
+          "columnsFrom": [
+            "student_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "boarding_enrollments_meal_location_id_boarding_locations_id_fk": {
+          "name": "boarding_enrollments_meal_location_id_boarding_locations_id_fk",
+          "tableFrom": "boarding_enrollments",
+          "tableTo": "boarding_locations",
+          "columnsFrom": [
+            "meal_location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "boarding_enrollments_sleep_location_id_boarding_locations_id_fk": {
+          "name": "boarding_enrollments_sleep_location_id_boarding_locations_id_fk",
+          "tableFrom": "boarding_enrollments",
+          "tableTo": "boarding_locations",
+          "columnsFrom": [
+            "sleep_location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "boarding_enrollments_from_date_check": {
+          "name": "boarding_enrollments_from_date_check",
+          "value": "from_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(from_date) IS from_date"
+        },
+        "boarding_enrollments_to_date_check": {
+          "name": "boarding_enrollments_to_date_check",
+          "value": "to_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(to_date) IS to_date"
+        },
+        "boarding_enrollments_range_check": {
+          "name": "boarding_enrollments_range_check",
+          "value": "from_date <= to_date"
+        },
+        "boarding_enrollments_weekdays_check": {
+          "name": "boarding_enrollments_weekdays_check",
+          "value": "json_valid(weekdays) AND json_type(weekdays) = 'array' AND json_array_length(weekdays) BETWEEN 1 AND 7 AND weekdays NOT GLOB '*[^][2-8,]*' AND weekdays NOT GLOB '*[0-9][0-9]*'"
+        }
+      }
+    },
+    "boarding_locations": {
+      "name": "boarding_locations",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "capacity": {
+          "name": "capacity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "boarding_locations_name_unique": {
+          "name": "boarding_locations_name_unique",
+          "columns": [
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "boarding_locations_kind_check": {
+          "name": "boarding_locations_kind_check",
+          "value": "kind IN ('an', 'ngu')"
+        },
+        "boarding_locations_capacity_check": {
+          "name": "boarding_locations_capacity_check",
+          "value": "typeof(capacity) IN ('integer', 'null') AND capacity >= 1"
+        }
+      }
+    },
+    "boarding_shifts": {
+      "name": "boarding_shifts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_time": {
+          "name": "start_time",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_time": {
+          "name": "end_time",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rate_vnd": {
+          "name": "rate_vnd",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "boarding_shifts_name_unique": {
+          "name": "boarding_shifts_name_unique",
+          "columns": [
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "boarding_shifts_kind_check": {
+          "name": "boarding_shifts_kind_check",
+          "value": "kind IN ('an', 'ngu')"
+        },
+        "boarding_shifts_start_time_check": {
+          "name": "boarding_shifts_start_time_check",
+          "value": "start_time GLOB '[0-2][0-9]:[0-5][0-9]' AND start_time < '24:00'"
+        },
+        "boarding_shifts_end_time_check": {
+          "name": "boarding_shifts_end_time_check",
+          "value": "end_time GLOB '[0-2][0-9]:[0-5][0-9]' AND end_time < '24:00'"
+        },
+        "boarding_shifts_range_check": {
+          "name": "boarding_shifts_range_check",
+          "value": "start_time < end_time"
+        },
+        "boarding_shifts_rate_check": {
+          "name": "boarding_shifts_rate_check",
+          "value": "typeof(rate_vnd) IN ('integer', 'null') AND rate_vnd >= 0"
+        }
+      }
+    },
+    "classes": {
+      "name": "classes",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "school_year_id": {
+          "name": "school_year_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "grade": {
+          "name": "grade",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "room": {
+          "name": "room",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "classes_year_name_unique": {
+          "name": "classes_year_name_unique",
+          "columns": [
+            "school_year_id",
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "classes_school_year_id_school_years_id_fk": {
+          "name": "classes_school_year_id_school_years_id_fk",
+          "tableFrom": "classes",
+          "tableTo": "school_years",
+          "columnsFrom": [
+            "school_year_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "classes_grade_check": {
+          "name": "classes_grade_check",
+          "value": "grade IN (6, 7, 8, 9)"
+        }
+      }
+    },
+    "curriculum": {
+      "name": "curriculum",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "school_year_id": {
+          "name": "school_year_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "grade": {
+          "name": "grade",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "subject_id": {
+          "name": "subject_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "semester_number": {
+          "name": "semester_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "periods_per_week": {
+          "name": "periods_per_week",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "curriculum_unique": {
+          "name": "curriculum_unique",
+          "columns": [
+            "school_year_id",
+            "semester_number",
+            "grade",
+            "subject_id"
+          ],
+          "isUnique": true
+        },
+        "curriculum_subject_idx": {
+          "name": "curriculum_subject_idx",
+          "columns": [
+            "subject_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "curriculum_school_year_id_school_years_id_fk": {
+          "name": "curriculum_school_year_id_school_years_id_fk",
+          "tableFrom": "curriculum",
+          "tableTo": "school_years",
+          "columnsFrom": [
+            "school_year_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "curriculum_subject_id_subjects_id_fk": {
+          "name": "curriculum_subject_id_subjects_id_fk",
+          "tableFrom": "curriculum",
+          "tableTo": "subjects",
+          "columnsFrom": [
+            "subject_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "curriculum_grade_check": {
+          "name": "curriculum_grade_check",
+          "value": "grade IN (6, 7, 8, 9)"
+        },
+        "curriculum_semester_number_check": {
+          "name": "curriculum_semester_number_check",
+          "value": "semester_number IN (1, 2)"
+        },
+        "curriculum_periods_check": {
+          "name": "curriculum_periods_check",
+          "value": "typeof(periods_per_week) IN ('integer', 'real') AND periods_per_week > 0 AND periods_per_week * 2 = CAST(periods_per_week * 2 AS INTEGER)"
+        }
+      }
+    },
+    "departments": {
+      "name": "departments",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "departments_name_unique": {
+          "name": "departments_name_unique",
+          "columns": [
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "duty_types": {
+      "name": "duty_types",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reduction": {
+          "name": "reduction",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_homeroom": {
+          "name": "is_homeroom",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        }
+      },
+      "indexes": {
+        "duty_types_name_unique": {
+          "name": "duty_types_name_unique",
+          "columns": [
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "duty_types_reduction_check": {
+          "name": "duty_types_reduction_check",
+          "value": "typeof(reduction) IN ('integer', 'real') AND reduction >= 0 AND reduction * 2 = CAST(reduction * 2 AS INTEGER)"
+        }
+      }
+    },
+    "leaves": {
+      "name": "leaves",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "staff_id": {
+          "name": "staff_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_date": {
+          "name": "from_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_date": {
+          "name": "to_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "session": {
+          "name": "session",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "leaves_staff_idx": {
+          "name": "leaves_staff_idx",
+          "columns": [
+            "staff_id",
+            "from_date"
+          ],
+          "isUnique": false
+        },
+        "leaves_range_idx": {
+          "name": "leaves_range_idx",
+          "columns": [
+            "from_date",
+            "to_date"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "leaves_staff_id_staff_id_fk": {
+          "name": "leaves_staff_id_staff_id_fk",
+          "tableFrom": "leaves",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "staff_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "leaves_from_date_check": {
+          "name": "leaves_from_date_check",
+          "value": "from_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(from_date) IS from_date"
+        },
+        "leaves_to_date_check": {
+          "name": "leaves_to_date_check",
+          "value": "to_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(to_date) IS to_date"
+        },
+        "leaves_range_check": {
+          "name": "leaves_range_check",
+          "value": "from_date <= to_date"
+        },
+        "leaves_session_check": {
+          "name": "leaves_session_check",
+          "value": "session IN ('S', 'C')"
+        }
+      }
+    },
+    "period_times": {
+      "name": "period_times",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "session": {
+          "name": "session",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "period": {
+          "name": "period",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_time": {
+          "name": "start_time",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_time": {
+          "name": "end_time",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "period_times_unique": {
+          "name": "period_times_unique",
+          "columns": [
+            "session",
+            "period"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "period_times_session_check": {
+          "name": "period_times_session_check",
+          "value": "session IN ('S', 'C')"
+        },
+        "period_times_period_check": {
+          "name": "period_times_period_check",
+          "value": "typeof(period) IN ('integer', 'null') AND period >= 1"
+        },
+        "period_times_start_time_check": {
+          "name": "period_times_start_time_check",
+          "value": "start_time GLOB '[0-2][0-9]:[0-5][0-9]' AND start_time < '24:00'"
+        },
+        "period_times_end_time_check": {
+          "name": "period_times_end_time_check",
+          "value": "end_time GLOB '[0-2][0-9]:[0-5][0-9]' AND end_time < '24:00'"
+        },
+        "period_times_range_check": {
+          "name": "period_times_range_check",
+          "value": "start_time < end_time"
+        }
+      }
+    },
+    "school_years": {
+      "name": "school_years",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "school_years_name_unique": {
+          "name": "school_years_name_unique",
+          "columns": [
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "school_years_start_date_check": {
+          "name": "school_years_start_date_check",
+          "value": "start_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(start_date) IS start_date"
+        },
+        "school_years_end_date_check": {
+          "name": "school_years_end_date_check",
+          "value": "end_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(end_date) IS end_date"
+        },
+        "school_years_range_check": {
+          "name": "school_years_range_check",
+          "value": "start_date <= end_date"
+        }
+      }
+    },
+    "semesters": {
+      "name": "semesters",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "school_year_id": {
+          "name": "school_year_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "weeks": {
+          "name": "weeks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "standard_periods": {
+          "name": "standard_periods",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 20
+        },
+        "is_current": {
+          "name": "is_current",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        }
+      },
+      "indexes": {
+        "semesters_year_number_unique": {
+          "name": "semesters_year_number_unique",
+          "columns": [
+            "school_year_id",
+            "number"
+          ],
+          "isUnique": true
+        },
+        "semesters_current_unique": {
+          "name": "semesters_current_unique",
+          "columns": [
+            "is_current"
+          ],
+          "isUnique": true,
+          "where": "is_current = 1"
+        }
+      },
+      "foreignKeys": {
+        "semesters_school_year_id_school_years_id_fk": {
+          "name": "semesters_school_year_id_school_years_id_fk",
+          "tableFrom": "semesters",
+          "tableTo": "school_years",
+          "columnsFrom": [
+            "school_year_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "semesters_number_check": {
+          "name": "semesters_number_check",
+          "value": "number IN (1, 2)"
+        },
+        "semesters_start_date_check": {
+          "name": "semesters_start_date_check",
+          "value": "start_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(start_date) IS start_date"
+        },
+        "semesters_end_date_check": {
+          "name": "semesters_end_date_check",
+          "value": "end_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(end_date) IS end_date"
+        },
+        "semesters_range_check": {
+          "name": "semesters_range_check",
+          "value": "start_date <= end_date"
+        },
+        "semesters_weeks_check": {
+          "name": "semesters_weeks_check",
+          "value": "typeof(weeks) IN ('integer', 'null') AND weeks >= 1"
+        },
+        "semesters_standard_periods_check": {
+          "name": "semesters_standard_periods_check",
+          "value": "typeof(standard_periods) IN ('integer', 'real') AND standard_periods >= 0 AND standard_periods * 2 = CAST(standard_periods * 2 AS INTEGER)"
+        }
+      }
+    },
+    "session": {
+      "name": "session",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "impersonated_by": {
+          "name": "impersonated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "session_token_unique": {
+          "name": "session_token_unique",
+          "columns": [
+            "token"
+          ],
+          "isUnique": true
+        },
+        "session_user_idx": {
+          "name": "session_user_idx",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "session_user_id_user_id_fk": {
+          "name": "session_user_id_user_id_fk",
+          "tableFrom": "session",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "staff": {
+      "name": "staff",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "full_name": {
+          "name": "full_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "department_id": {
+          "name": "department_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "active": {
+          "name": "active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        }
+      },
+      "indexes": {
+        "staff_code_unique": {
+          "name": "staff_code_unique",
+          "columns": [
+            "code"
+          ],
+          "isUnique": true
+        },
+        "staff_department_idx": {
+          "name": "staff_department_idx",
+          "columns": [
+            "department_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "staff_department_id_departments_id_fk": {
+          "name": "staff_department_id_departments_id_fk",
+          "tableFrom": "staff",
+          "tableTo": "departments",
+          "columnsFrom": [
+            "department_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "staff_kind_check": {
+          "name": "staff_kind_check",
+          "value": "kind IN ('teacher', 'boarding')"
+        }
+      }
+    },
+    "staff_duties": {
+      "name": "staff_duties",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "staff_id": {
+          "name": "staff_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "duty_type_id": {
+          "name": "duty_type_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "semester_id": {
+          "name": "semester_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "class_id": {
+          "name": "class_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "staff_duties_homeroom_unique": {
+          "name": "staff_duties_homeroom_unique",
+          "columns": [
+            "semester_id",
+            "class_id"
+          ],
+          "isUnique": true,
+          "where": "class_id IS NOT NULL"
+        },
+        "staff_duties_staff_type_unique": {
+          "name": "staff_duties_staff_type_unique",
+          "columns": [
+            "staff_id",
+            "semester_id",
+            "duty_type_id"
+          ],
+          "isUnique": true,
+          "where": "class_id IS NULL"
+        },
+        "staff_duties_staff_idx": {
+          "name": "staff_duties_staff_idx",
+          "columns": [
+            "staff_id",
+            "semester_id"
+          ],
+          "isUnique": false
+        },
+        "staff_duties_semester_idx": {
+          "name": "staff_duties_semester_idx",
+          "columns": [
+            "semester_id"
+          ],
+          "isUnique": false
+        },
+        "staff_duties_duty_type_idx": {
+          "name": "staff_duties_duty_type_idx",
+          "columns": [
+            "duty_type_id"
+          ],
+          "isUnique": false
+        },
+        "staff_duties_class_idx": {
+          "name": "staff_duties_class_idx",
+          "columns": [
+            "class_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "staff_duties_staff_id_staff_id_fk": {
+          "name": "staff_duties_staff_id_staff_id_fk",
+          "tableFrom": "staff_duties",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "staff_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "staff_duties_duty_type_id_duty_types_id_fk": {
+          "name": "staff_duties_duty_type_id_duty_types_id_fk",
+          "tableFrom": "staff_duties",
+          "tableTo": "duty_types",
+          "columnsFrom": [
+            "duty_type_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "staff_duties_semester_id_semesters_id_fk": {
+          "name": "staff_duties_semester_id_semesters_id_fk",
+          "tableFrom": "staff_duties",
+          "tableTo": "semesters",
+          "columnsFrom": [
+            "semester_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "staff_duties_class_id_classes_id_fk": {
+          "name": "staff_duties_class_id_classes_id_fk",
+          "tableFrom": "staff_duties",
+          "tableTo": "classes",
+          "columnsFrom": [
+            "class_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "staff_quota_overrides": {
+      "name": "staff_quota_overrides",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "staff_id": {
+          "name": "staff_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "semester_id": {
+          "name": "semester_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "standard_periods": {
+          "name": "standard_periods",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "staff_quota_overrides_unique": {
+          "name": "staff_quota_overrides_unique",
+          "columns": [
+            "staff_id",
+            "semester_id"
+          ],
+          "isUnique": true
+        },
+        "staff_quota_overrides_semester_idx": {
+          "name": "staff_quota_overrides_semester_idx",
+          "columns": [
+            "semester_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "staff_quota_overrides_staff_id_staff_id_fk": {
+          "name": "staff_quota_overrides_staff_id_staff_id_fk",
+          "tableFrom": "staff_quota_overrides",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "staff_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "staff_quota_overrides_semester_id_semesters_id_fk": {
+          "name": "staff_quota_overrides_semester_id_semesters_id_fk",
+          "tableFrom": "staff_quota_overrides",
+          "tableTo": "semesters",
+          "columnsFrom": [
+            "semester_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "staff_quota_overrides_periods_check": {
+          "name": "staff_quota_overrides_periods_check",
+          "value": "typeof(standard_periods) IN ('integer', 'real') AND standard_periods >= 0 AND standard_periods * 2 = CAST(standard_periods * 2 AS INTEGER)"
+        }
+      }
+    },
+    "staff_subjects": {
+      "name": "staff_subjects",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "staff_id": {
+          "name": "staff_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "subject_id": {
+          "name": "subject_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "staff_subjects_unique": {
+          "name": "staff_subjects_unique",
+          "columns": [
+            "staff_id",
+            "subject_id"
+          ],
+          "isUnique": true
+        },
+        "staff_subjects_subject_idx": {
+          "name": "staff_subjects_subject_idx",
+          "columns": [
+            "subject_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "staff_subjects_staff_id_staff_id_fk": {
+          "name": "staff_subjects_staff_id_staff_id_fk",
+          "tableFrom": "staff_subjects",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "staff_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "staff_subjects_subject_id_subjects_id_fk": {
+          "name": "staff_subjects_subject_id_subjects_id_fk",
+          "tableFrom": "staff_subjects",
+          "tableTo": "subjects",
+          "columnsFrom": [
+            "subject_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "students": {
+      "name": "students",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "full_name": {
+          "name": "full_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "birth_date": {
+          "name": "birth_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "gender": {
+          "name": "gender",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "class_id": {
+          "name": "class_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "parent_phone": {
+          "name": "parent_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "active": {
+          "name": "active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        }
+      },
+      "indexes": {
+        "students_code_unique": {
+          "name": "students_code_unique",
+          "columns": [
+            "code"
+          ],
+          "isUnique": true
+        },
+        "students_class_idx": {
+          "name": "students_class_idx",
+          "columns": [
+            "class_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "students_class_id_classes_id_fk": {
+          "name": "students_class_id_classes_id_fk",
+          "tableFrom": "students",
+          "tableTo": "classes",
+          "columnsFrom": [
+            "class_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "students_birth_date_check": {
+          "name": "students_birth_date_check",
+          "value": "birth_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(birth_date) IS birth_date"
+        },
+        "students_gender_check": {
+          "name": "students_gender_check",
+          "value": "gender IN ('male', 'female')"
+        }
+      }
+    },
+    "subjects": {
+      "name": "subjects",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "short_name": {
+          "name": "short_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "subjects_code_unique": {
+          "name": "subjects_code_unique",
+          "columns": [
+            "code"
+          ],
+          "isUnique": true
+        },
+        "subjects_name_unique": {
+          "name": "subjects_name_unique",
+          "columns": [
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "subjects_color_check": {
+          "name": "subjects_color_check",
+          "value": "color GLOB '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'"
+        }
+      }
+    },
+    "substitutions": {
+      "name": "substitutions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "slot_id": {
+          "name": "slot_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "session": {
+          "name": "session",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "period": {
+          "name": "period",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "absent_staff_id": {
+          "name": "absent_staff_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "substitute_staff_id": {
+          "name": "substitute_staff_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "substitutions_slot_unique": {
+          "name": "substitutions_slot_unique",
+          "columns": [
+            "date",
+            "slot_id"
+          ],
+          "isUnique": true
+        },
+        "substitutions_substitute_unique": {
+          "name": "substitutions_substitute_unique",
+          "columns": [
+            "date",
+            "session",
+            "period",
+            "substitute_staff_id"
+          ],
+          "isUnique": true
+        },
+        "substitutions_slot_idx": {
+          "name": "substitutions_slot_idx",
+          "columns": [
+            "slot_id"
+          ],
+          "isUnique": false
+        },
+        "substitutions_absent_idx": {
+          "name": "substitutions_absent_idx",
+          "columns": [
+            "absent_staff_id",
+            "date"
+          ],
+          "isUnique": false
+        },
+        "substitutions_substitute_idx": {
+          "name": "substitutions_substitute_idx",
+          "columns": [
+            "substitute_staff_id",
+            "date"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "substitutions_slot_id_timetable_slots_id_fk": {
+          "name": "substitutions_slot_id_timetable_slots_id_fk",
+          "tableFrom": "substitutions",
+          "tableTo": "timetable_slots",
+          "columnsFrom": [
+            "slot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "substitutions_absent_staff_id_staff_id_fk": {
+          "name": "substitutions_absent_staff_id_staff_id_fk",
+          "tableFrom": "substitutions",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "absent_staff_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "substitutions_substitute_staff_id_staff_id_fk": {
+          "name": "substitutions_substitute_staff_id_staff_id_fk",
+          "tableFrom": "substitutions",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "substitute_staff_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "substitutions_date_check": {
+          "name": "substitutions_date_check",
+          "value": "date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(date) IS date"
+        },
+        "substitutions_session_check": {
+          "name": "substitutions_session_check",
+          "value": "session IN ('S', 'C')"
+        },
+        "substitutions_period_check": {
+          "name": "substitutions_period_check",
+          "value": "typeof(period) IN ('integer', 'null') AND period >= 1"
+        },
+        "substitutions_staff_check": {
+          "name": "substitutions_staff_check",
+          "value": "absent_staff_id <> substitute_staff_id"
+        }
+      }
+    },
+    "teaching_assignments": {
+      "name": "teaching_assignments",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "semester_id": {
+          "name": "semester_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "class_id": {
+          "name": "class_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "subject_id": {
+          "name": "subject_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "staff_id": {
+          "name": "staff_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "periods_per_week": {
+          "name": "periods_per_week",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "teaching_assignments_unique": {
+          "name": "teaching_assignments_unique",
+          "columns": [
+            "semester_id",
+            "class_id",
+            "subject_id",
+            "staff_id"
+          ],
+          "isUnique": true
+        },
+        "teaching_assignments_slot_key": {
+          "name": "teaching_assignments_slot_key",
+          "columns": [
+            "id",
+            "class_id",
+            "staff_id"
+          ],
+          "isUnique": true
+        },
+        "teaching_assignments_class_idx": {
+          "name": "teaching_assignments_class_idx",
+          "columns": [
+            "class_id"
+          ],
+          "isUnique": false
+        },
+        "teaching_assignments_subject_idx": {
+          "name": "teaching_assignments_subject_idx",
+          "columns": [
+            "subject_id"
+          ],
+          "isUnique": false
+        },
+        "teaching_assignments_staff_idx": {
+          "name": "teaching_assignments_staff_idx",
+          "columns": [
+            "staff_id",
+            "semester_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "teaching_assignments_semester_id_semesters_id_fk": {
+          "name": "teaching_assignments_semester_id_semesters_id_fk",
+          "tableFrom": "teaching_assignments",
+          "tableTo": "semesters",
+          "columnsFrom": [
+            "semester_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "teaching_assignments_class_id_classes_id_fk": {
+          "name": "teaching_assignments_class_id_classes_id_fk",
+          "tableFrom": "teaching_assignments",
+          "tableTo": "classes",
+          "columnsFrom": [
+            "class_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "teaching_assignments_subject_id_subjects_id_fk": {
+          "name": "teaching_assignments_subject_id_subjects_id_fk",
+          "tableFrom": "teaching_assignments",
+          "tableTo": "subjects",
+          "columnsFrom": [
+            "subject_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "teaching_assignments_staff_id_staff_id_fk": {
+          "name": "teaching_assignments_staff_id_staff_id_fk",
+          "tableFrom": "teaching_assignments",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "staff_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "teaching_assignments_periods_check": {
+          "name": "teaching_assignments_periods_check",
+          "value": "typeof(periods_per_week) IN ('integer', 'real') AND periods_per_week > 0 AND periods_per_week * 2 = CAST(periods_per_week * 2 AS INTEGER)"
+        }
+      }
+    },
+    "timetable_slots": {
+      "name": "timetable_slots",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "version_id": {
+          "name": "version_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "weekday": {
+          "name": "weekday",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "session": {
+          "name": "session",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "period": {
+          "name": "period",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "assignment_id": {
+          "name": "assignment_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "class_id": {
+          "name": "class_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "staff_id": {
+          "name": "staff_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "timetable_slots_class_unique": {
+          "name": "timetable_slots_class_unique",
+          "columns": [
+            "version_id",
+            "weekday",
+            "session",
+            "period",
+            "class_id"
+          ],
+          "isUnique": true
+        },
+        "timetable_slots_staff_unique": {
+          "name": "timetable_slots_staff_unique",
+          "columns": [
+            "version_id",
+            "weekday",
+            "session",
+            "period",
+            "staff_id"
+          ],
+          "isUnique": true
+        },
+        "timetable_slots_assignment_idx": {
+          "name": "timetable_slots_assignment_idx",
+          "columns": [
+            "assignment_id",
+            "class_id",
+            "staff_id"
+          ],
+          "isUnique": false
+        },
+        "timetable_slots_staff_idx": {
+          "name": "timetable_slots_staff_idx",
+          "columns": [
+            "staff_id",
+            "version_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "timetable_slots_version_id_timetable_versions_id_fk": {
+          "name": "timetable_slots_version_id_timetable_versions_id_fk",
+          "tableFrom": "timetable_slots",
+          "tableTo": "timetable_versions",
+          "columnsFrom": [
+            "version_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "timetable_slots_assignment_fk": {
+          "name": "timetable_slots_assignment_fk",
+          "tableFrom": "timetable_slots",
+          "tableTo": "teaching_assignments",
+          "columnsFrom": [
+            "assignment_id",
+            "class_id",
+            "staff_id"
+          ],
+          "columnsTo": [
+            "id",
+            "class_id",
+            "staff_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "timetable_slots_weekday_check": {
+          "name": "timetable_slots_weekday_check",
+          "value": "weekday IN (2, 3, 4, 5, 6, 7)"
+        },
+        "timetable_slots_session_check": {
+          "name": "timetable_slots_session_check",
+          "value": "session IN ('S', 'C')"
+        },
+        "timetable_slots_period_check": {
+          "name": "timetable_slots_period_check",
+          "value": "typeof(period) IN ('integer', 'null') AND period >= 1"
+        }
+      }
+    },
+    "timetable_versions": {
+      "name": "timetable_versions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "semester_id": {
+          "name": "semester_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "effective_from": {
+          "name": "effective_from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'draft'"
+        }
+      },
+      "indexes": {
+        "timetable_versions_active_idx": {
+          "name": "timetable_versions_active_idx",
+          "columns": [
+            "semester_id",
+            "status",
+            "effective_from"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "timetable_versions_semester_id_semesters_id_fk": {
+          "name": "timetable_versions_semester_id_semesters_id_fk",
+          "tableFrom": "timetable_versions",
+          "tableTo": "semesters",
+          "columnsFrom": [
+            "semester_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "timetable_versions_effective_from_check": {
+          "name": "timetable_versions_effective_from_check",
+          "value": "effective_from GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(effective_from) IS effective_from"
+        },
+        "timetable_versions_status_check": {
+          "name": "timetable_versions_status_check",
+          "value": "status IN ('draft', 'published')"
+        }
+      }
+    },
+    "user": {
+      "name": "user",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email_verified": {
+          "name": "email_verified",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'teacher'"
+        },
+        "banned": {
+          "name": "banned",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "ban_reason": {
+          "name": "ban_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "ban_expires": {
+          "name": "ban_expires",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "staff_id": {
+          "name": "staff_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "user_email_unique": {
+          "name": "user_email_unique",
+          "columns": [
+            "email"
+          ],
+          "isUnique": true
+        },
+        "user_staff_unique": {
+          "name": "user_staff_unique",
+          "columns": [
+            "staff_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "user_staff_id_staff_id_fk": {
+          "name": "user_staff_id_staff_id_fk",
+          "tableFrom": "user",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "staff_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "user_role_check": {
+          "name": "user_role_check",
+          "value": "role IN ('admin', 'teacher')"
+        }
+      }
+    },
+    "verification": {
+      "name": "verification",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "identifier": {
+          "name": "identifier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "verification_identifier_idx": {
+          "name": "verification_identifier_idx",
+          "columns": [
+            "identifier"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}
