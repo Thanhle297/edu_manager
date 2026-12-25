@@ -16,6 +16,7 @@ const CLASS_7B = 72;
 const MATH = 1;
 const LITERATURE = 2;
 const ABSENT = 1;
+const allTerm = { fromDate: null, toDate: null };
 
 const semesters = [
   { id: 1, startDate: "2026-09-05", endDate: "2027-01-10" },
@@ -63,7 +64,7 @@ describe("affectedSlots", () => {
     slot(8, 21, ABSENT, 4, 5),
     slot(9, 22, ABSENT, 3, 1),
   ];
-  const data = { semesters, versions, slots };
+  const data = { semesters, versions, slots, holidays: [] };
   const ids = (value: Leave) => affectedSlots(value, data).map((item) => [item.date, item.slot.id]);
 
   it("mở từng ngày, xếp theo buổi và tiết, bỏ tiết của người khác", () => {
@@ -107,6 +108,16 @@ describe("affectedSlots", () => {
     expect(ids(leave(ABSENT, "2027-06-01", "2027-06-10"))).toEqual([]);
   });
 
+  it("ngày nghỉ của trường thì không có tiết cần dạy thay", () => {
+    const holidays = [{ name: "Nghỉ bão", fromDate: "2027-01-12", toDate: "2027-01-18" }];
+    const value = leave(ABSENT, MONDAY, "2027-01-20", "S");
+    expect(affectedSlots(value, { ...data, holidays }).map((item) => item.date)).toEqual([
+      MONDAY,
+      MONDAY,
+      "2027-01-20",
+    ]);
+  });
+
   it("uncoveredSlots bỏ tiết đã có người dạy thay đúng ngày đó", () => {
     const affected = affectedSlots(leave(ABSENT, MONDAY, "2027-01-18"), data);
     const rest = uncoveredSlots(affected, [
@@ -134,7 +145,7 @@ function context(overrides: Partial<SubstitutionContext> = {}): SubstitutionCont
     versions,
     slots: [TARGET, ...slots],
     assignments: [
-      { id: 100, semesterId: 2, classId: CLASS_7B, subjectId: MATH, staffId: ABSENT },
+      { id: 100, semesterId: 2, classId: CLASS_7B, subjectId: MATH, staffId: ABSENT, ...allTerm },
     ],
     staff: [person(ABSENT, "Nguyễn Thị An"), person(2, "Trần Văn Bình")],
     staffSubjects: [],
@@ -157,6 +168,7 @@ function context(overrides: Partial<SubstitutionContext> = {}): SubstitutionCont
       { id: 2, name: "Trực ngủ", startTime: "11:30", endTime: "13:30" },
     ],
     duties: [],
+    holidays: [],
     ...rest,
   };
 }
@@ -287,6 +299,11 @@ describe("điều kiện nhận dạy thay", () => {
     expect(code(MONDAY, TARGET.id, 999)).toEqual(["staff_not_found"]);
     expect(suggestSubstitutes(data, { date: "2027-01-12", slotId: TARGET.id })).toEqual([]);
   });
+
+  it("ngày nghỉ của trường thì không phân dạy thay được", () => {
+    const holidays = [{ name: "Nghỉ bão", fromDate: MONDAY, toDate: MONDAY }];
+    expect(blocksOfBinh({ holidays }).map((block) => block.code)).toEqual(["slot_not_active"]);
+  });
 });
 
 describe("xếp hạng gợi ý", () => {
@@ -306,10 +323,10 @@ describe("xếp hạng gợi ý", () => {
     staff,
     staffSubjects: [{ staffId: 8, subjectId: MATH }],
     assignments: [
-      { id: 100, semesterId: 2, classId: CLASS_7B, subjectId: MATH, staffId: ABSENT },
-      { id: 600, semesterId: 2, classId: CLASS_7B, subjectId: LITERATURE, staffId: 6 },
+      { id: 100, semesterId: 2, classId: CLASS_7B, subjectId: MATH, staffId: ABSENT, ...allTerm },
+      { id: 600, semesterId: 2, classId: CLASS_7B, subjectId: LITERATURE, staffId: 6, ...allTerm },
       // Phân công của học kỳ trước không được tính là đang dạy lớp đó.
-      { id: 900, semesterId: 1, classId: CLASS_7B, subjectId: MATH, staffId: 9 },
+      { id: 900, semesterId: 1, classId: CLASS_7B, subjectId: MATH, staffId: 9, ...allTerm },
     ],
     slots: [
       slot(601, 20, 5, 2, 1, "S", CLASS_7A),
@@ -351,8 +368,8 @@ describe("xếp hạng gợi ý", () => {
       context({
         staff,
         assignments: [
-          { id: 100, semesterId: 2, classId: CLASS_7B, subjectId: MATH, staffId: ABSENT },
-          { id: 200, semesterId: 2, classId: CLASS_7A, subjectId: MATH, staffId: 2 },
+          { id: 100, semesterId: 2, classId: CLASS_7B, subjectId: MATH, staffId: ABSENT, ...allTerm },
+          { id: 200, semesterId: 2, classId: CLASS_7A, subjectId: MATH, staffId: 2, ...allTerm },
         ],
       }),
       REQUEST,
@@ -385,5 +402,54 @@ describe("xếp hạng gợi ý", () => {
     );
     // Ngày 18: 1 tiết chính và 1 tiết thay. Tuần: thứ Hai 2, thứ Ba 1, thứ Năm 1, thứ Sáu 1, thứ Bảy 1.
     expect(binh).toMatchObject({ staffId: 2, periodsInDay: 2, periodsInWeek: 6 });
+  });
+
+  it("chỉ xét phân công còn hiệu lực vào ngày dạy thay; môn của tiết vẫn tra theo id", () => {
+    const before = { fromDate: null, toDate: "2027-01-10" };
+    const from = { fromDate: MONDAY, toDate: null };
+    const later = { fromDate: "2027-01-12", toDate: null };
+    const assign = (id: number, staffId: number, classId: number, subjectId: number, dates: object) => ({
+      id,
+      semesterId: 2,
+      classId,
+      subjectId,
+      staffId,
+      ...allTerm,
+      ...dates,
+    });
+    const result = suggestSubstitutes(
+      context({
+        staff,
+        assignments: [
+          // Phân công của chính tiết đang xét đã hết hạn nhưng TKB cũ vẫn còn áp dụng.
+          assign(100, ABSENT, CLASS_7B, MATH, before),
+          assign(200, 2, CLASS_7A, MATH, before),
+          assign(300, 3, CLASS_7A, MATH, from),
+          assign(400, 4, CLASS_7B, LITERATURE, later),
+          assign(500, 5, CLASS_7B, LITERATURE, from),
+        ],
+      }),
+      REQUEST,
+    );
+    const flags = (staffId: number) => {
+      const found = result.find((item) => item.staffId === staffId);
+      return [found?.sameSubject, found?.teachesClass];
+    };
+    expect(flags(2)).toEqual([false, false]);
+    expect(flags(3)).toEqual([true, false]);
+    expect(flags(4)).toEqual([false, false]);
+    expect(flags(5)).toEqual([false, true]);
+    expect(result.find((item) => item.staffId === 3)?.reasons[0]).toBe("Cùng môn Toán");
+  });
+
+  it("số tiết trong tuần không tính ngày nghỉ, kể cả lượt dạy thay đã ghi từ trước", () => {
+    const slots = [slot(1, 20, 2, 2, 1), slot(2, 20, 2, 3, 1)];
+    const substitutions = [
+      { date: "2027-01-12", slotId: 90, session: "S" as const, period: 2, substituteStaffId: 2 },
+    ];
+    const week = (holidays: SubstitutionContext["holidays"]) =>
+      suggestSubstitutes(context({ slots, substitutions, holidays }), REQUEST)[0].periodsInWeek;
+    expect(week([])).toBe(3);
+    expect(week([{ name: "Nghỉ bão", fromDate: "2027-01-12", toDate: "2027-01-12" }])).toBe(1);
   });
 });

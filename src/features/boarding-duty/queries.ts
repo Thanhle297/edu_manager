@@ -25,6 +25,7 @@ import {
 } from "@/domain";
 import { today } from "@/lib/today";
 import { requireAdmin } from "@/server/authz";
+import { loadHolidays } from "@/server/holidays";
 
 /** Mọi dữ liệu cần để xét xung đột ca trực trong khoảng ngày `from`..`to`. */
 function loadDutyContext(db: DbExecutor, from: string, to: string): DutyContext {
@@ -47,6 +48,7 @@ function loadDutyContext(db: DbExecutor, from: string, to: string): DutyContext 
       .from(leaves)
       .where(and(lte(leaves.fromDate, to), gte(leaves.toDate, from)))
       .all(),
+    holidays: loadHolidays(db),
   };
 }
 

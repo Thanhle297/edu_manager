@@ -111,6 +111,15 @@ export function isDateInRange(date: string, from: string, to: string | null): bo
   return from <= date && (to === null || date <= to);
 }
 
+/** Đưa một ngày bất kỳ về trong học kỳ: trước học kỳ thì lấy ngày đầu, sau thì lấy ngày cuối. */
+export function clampToSemester(
+  date: string,
+  { startDate, endDate }: { startDate: string; endDate: string },
+): string {
+  if (date < startDate) return startDate;
+  return date > endDate ? endDate : date;
+}
+
 /** Tháng `YYYY-MM` của một ngày. */
 export function monthOf(date: string): string {
   return fromUtc(toUtc(date)).slice(0, 7);

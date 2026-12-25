@@ -22,6 +22,7 @@ import {
 import { getSelectedSemester } from "@/lib/semester";
 import { today } from "@/lib/today";
 import { requireAdmin, requireStaff, visibleStudentIds } from "@/server/authz";
+import { loadHolidays } from "@/server/holidays";
 
 import { allowedStatuses, canEditDate } from "./attendance-rules";
 import { overflowMessage, roomOverflows } from "./enrollment-rules";
@@ -292,6 +293,7 @@ export async function getMealReport(date: string): Promise<MealCounts> {
       .all(),
     classes: listClassRows(),
     locations: listLocationRows(),
+    holidays: loadHolidays(getDb()),
   });
 }
 

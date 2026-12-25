@@ -261,6 +261,51 @@ describe("thời khóa biểu", () => {
   });
 });
 
+describe("phân công có ngày bắt đầu, kết thúc", () => {
+  /** Ghi thêm một dòng cùng học kỳ, lớp, môn, GV với phân công có sẵn đã đổi ngày thành `first`. */
+  const addSame = (
+    first: { fromDate?: string; toDate?: string },
+    second: { fromDate?: string; toDate?: string },
+  ) =>
+    attempt(() => {
+      const { id, ...row } = db.select().from(schema.teachingAssignments).limit(1).get()!;
+      db.update(schema.teachingAssignments)
+        .set({ fromDate: null, toDate: null, ...first })
+        .where(eq(schema.teachingAssignments.id, id))
+        .run();
+      db.insert(schema.teachingAssignments)
+        .values({ ...row, ...second })
+        .run();
+    });
+
+  it("cùng 4 khóa mà cùng để trống ngày bắt đầu thì bị chặn, dù ngày kết thúc khác nhau", () => {
+    expect(isUniqueViolation(addSame({}, {}))).toBe(true);
+    expect(isUniqueViolation(addSame({ toDate: "2027-02-28" }, { toDate: "2027-04-30" }))).toBe(true);
+  });
+
+  it("cùng 4 khóa mà cùng ngày bắt đầu thì bị chặn, khác ngày thì được", () => {
+    const from = { fromDate: "2027-03-01" };
+    expect(isUniqueViolation(addSame(from, from))).toBe(true);
+    // GV dạy đến hết tháng 2, nghỉ một thời gian rồi dạy lại.
+    expect(addSame({ toDate: "2027-02-28" }, { fromDate: "2027-04-05" })).toBeUndefined();
+    expect(addSame({}, { fromDate: "2027-04-05" })).toBeUndefined();
+  });
+
+  it("đổi ngày của phân công đã có tiết không đụng tới tiết", () => {
+    const { assignmentId } = firstSlot();
+    const slots = db.select().from(schema.timetableSlots).all();
+    expect(
+      attempt(() => {
+        db.update(schema.teachingAssignments)
+          .set({ toDate: "2027-02-28" })
+          .where(eq(schema.teachingAssignments.id, assignmentId))
+          .run();
+        expect(db.select().from(schema.timetableSlots).all()).toEqual(slots);
+      }),
+    ).toBeUndefined();
+  });
+});
+
 describe("xóa mục đang được dùng", () => {
   const inUse: [string, () => void][] = [
     ["năm học", () => db.delete(schema.schoolYears).run()],
@@ -482,6 +527,7 @@ describe("CHECK", () => {
   const duty = { date: "2027-03-01", shiftId: 1, locationId: 1, staffId: 1 };
   const shift = { name: "X", kind: "an", startTime: "11:00", endTime: "12:00", rateVnd: 0 } as const;
   const assignment = { semesterId: 1, classId: 1, subjectId: 1, staffId: 1, periodsPerWeek: 1 };
+  const holiday = { schoolYearId: 1, name: "X", fromDate: "2027-02-03", toDate: "2027-02-03" };
   const period = { session: "S", period: 9, startTime: "18:00", endTime: "18:45" } as const;
   // Ép kiểu để thử giá trị mà TypeScript đã chặn; dữ liệu có thể vào bằng đường khác.
   const bad = <T>(value: unknown) => value as T;
@@ -492,6 +538,12 @@ describe("CHECK", () => {
     ["ngày bắt đầu sau ngày kết thúc", () => db.insert(schema.schoolYears).values({ ...year, startDate: "2028-06-01" }).run()],
     ["khối ngoài 6-9", () => db.insert(schema.classes).values({ schoolYearId: 1, grade: 10, name: "10A" }).run()],
     ["số tiết bằng 0", () => db.insert(schema.teachingAssignments).values({ ...assignment, periodsPerWeek: 0 }).run()],
+    ["phân công có ngày không có thật", () => db.insert(schema.teachingAssignments).values({ ...assignment, fromDate: "2027-02-30" }).run()],
+    ["phân công có ngày sai định dạng", () => db.insert(schema.teachingAssignments).values({ ...assignment, toDate: "1/3/2027" }).run()],
+    ["phân công kết thúc trước khi bắt đầu", () => db.insert(schema.teachingAssignments).values({ ...assignment, fromDate: "2027-03-02", toDate: "2027-03-01" }).run()],
+    ["sửa phân công thành ngược ngày", () => db.update(schema.teachingAssignments).set({ fromDate: "2027-03-02", toDate: "2027-03-01" }).run()],
+    ["ngày nghỉ ngược ngày", () => db.insert(schema.schoolHolidays).values({ ...holiday, toDate: "2027-02-02" }).run()],
+    ["ngày nghỉ không có thật", () => db.insert(schema.schoolHolidays).values({ ...holiday, toDate: "2027-02-30" }).run()],
     ["số tiết lẻ 0,3", () => db.insert(schema.teachingAssignments).values({ ...assignment, periodsPerWeek: 1.3 }).run()],
     ["thứ Chủ nhật trong TKB", () => db.update(schema.timetableSlots).set({ weekday: 8 }).run()],
     ["tiết số 0", () => db.insert(schema.periodTimes).values({ ...period, period: 0 }).run()],
@@ -538,6 +590,7 @@ describe("CHECK", () => {
         db.insert(schema.boardingDuties).values({ ...duty, status: "done", rateVndSnapshot: 0 }).run();
         db.insert(schema.students).values(student).run();
         db.insert(schema.leaves).values({ staffId: 1, fromDate: "2027-01-11", toDate: "2027-01-11" }).run();
+        db.insert(schema.schoolHolidays).values(holiday).run();
       }),
     ).toBeUndefined();
   });

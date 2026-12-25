@@ -8,6 +8,7 @@ import {
   timesOverlap,
   weekStart,
 } from "./dates";
+import { holidayOn } from "./holidays";
 import { compareVietnameseNames, nameLookup, staffNameLookup } from "./names";
 import {
   createSchedule,
@@ -54,6 +55,7 @@ export interface DutyCandidate {
 export type DutyConflictCode =
   | "shift_not_found"
   | "staff_not_found"
+  | "holiday"
   | "inactive"
   | "already_assigned"
   | "duty_overlap"
@@ -170,6 +172,13 @@ function buildDutyIndex(context: DutyContext) {
     if (!shift) return [{ code: "shift_not_found", message: "Không tìm thấy ca trực này" }];
     const person = staff.get(staffId);
     if (!person) return [{ code: "staff_not_found", message: "Không tìm thấy nhân sự này" }];
+    // Trường nghỉ thì không ai trực, nên các lý do riêng của từng người không còn ý nghĩa.
+    const holiday = holidayOn(date, context.holidays);
+    if (holiday) {
+      return [
+        { code: "holiday", message: `Ngày ${formatDate(date)} trường nghỉ (${holiday.name})` },
+      ];
+    }
 
     const name = person.fullName;
     const conflicts: DutyConflict[] = [];
@@ -255,8 +264,8 @@ export function findDutyConflicts(candidate: DutyCandidate, context: DutyContext
 
 /**
  * Chép lịch trực của tuần chứa `sourceDate` sang tuần chứa `targetDate`. Lượt mới ở trạng
- * thái `planned`, không mang theo đơn giá đã chốt. Lượt đã có ở tuần đích hoặc bị xung đột
- * thì bỏ qua và trả về trong `skipped` kèm lý do.
+ * thái `planned`, không mang theo đơn giá đã chốt. Lượt đã có ở tuần đích, rơi vào ngày nghỉ
+ * hoặc bị xung đột thì bỏ qua và trả về trong `skipped` kèm lý do.
  */
 export function copyWeek(
   context: DutyContext,

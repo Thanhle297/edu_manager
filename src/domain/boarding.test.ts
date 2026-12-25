@@ -75,6 +75,7 @@ function context(overrides: Partial<DutyContext> = {}): DutyContext {
     ],
     substitutions: [],
     leaves: [],
+    holidays: [],
     ...overrides,
   };
 }
@@ -192,6 +193,15 @@ describe("findDutyConflicts", () => {
     expect(codes(conflictsOf({ staff }))).toEqual(["inactive"]);
   });
 
+  it("ngày nghỉ của trường: nêu tên ngày nghỉ, không kèm lý do khác", () => {
+    const holidays = [{ name: "Tết Dương lịch", fromDate: "2027-01-10", toDate: MONDAY }];
+    const overrides = { holidays, slots: [slot(1, AN, 2, 5)], leaves: [leave(AN, MONDAY)] };
+    expect(conflictsOf(overrides)).toEqual([
+      { code: "holiday", message: "Ngày 11/01/2027 trường nghỉ (Tết Dương lịch)" },
+    ]);
+    expect(conflictsOf(overrides, { ...candidate, date: "2027-01-12" })).toEqual([]);
+  });
+
   it("createDutyChecker cho cùng kết quả", () => {
     const data = context({ duties: [duty(MONDAY, EARLY, AN)] });
     const check = createDutyChecker(data);
@@ -251,6 +261,23 @@ describe("copyWeek", () => {
       [source[0].id, NEXT_MONDAY, ["already_assigned"]],
       [source[2].id, "2027-01-20", ["on_leave"]],
       [source[3].id, "2027-01-21", ["teaching"]],
+    ]);
+  });
+
+  it("bỏ qua ngày nghỉ ở tuần đích; ngày nghỉ ở tuần nguồn không ảnh hưởng", () => {
+    const source = [duty(MONDAY, MEAL, AN), duty("2027-01-12", MEAL, AN)];
+    const holidays = [
+      { name: "Nghỉ bão", fromDate: MONDAY, toDate: MONDAY },
+      { name: "Lễ trường", fromDate: "2027-01-19", toDate: "2027-01-19" },
+    ];
+    const result = copyWeek(context({ duties: source, holidays }), MONDAY, NEXT_MONDAY);
+    expect(result.created.map((item) => item.date)).toEqual([NEXT_MONDAY]);
+    expect(result.skipped).toEqual([
+      {
+        source: source[1],
+        date: "2027-01-19",
+        conflicts: [{ code: "holiday", message: "Ngày 19/01/2027 trường nghỉ (Lễ trường)" }],
+      },
     ]);
   });
 

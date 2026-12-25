@@ -1,8 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { holidayOn, teachingDays } from "@/domain";
+import { loadHolidays } from "@/server/holidays";
 import type { Db } from "./client";
 import * as schema from "./schema";
 import { seedDatabase } from "./seed";
+import { SEED_WEEK_DATES } from "./seed-data";
 import { createTestDb, type TestDb } from "./test-db";
 
 let test: TestDb;
@@ -123,6 +126,26 @@ describe("dữ liệu mẫu", () => {
         teaching.some((time) => time.start < shift.endTime && shift.startTime < time.end),
       ).toBe(false);
     }
+  });
+
+  it("ngày nghỉ nằm trong năm học, xếp theo ngày, không rơi vào tuần có lịch trực mẫu", () => {
+    const holidays = db.transaction((tx) => loadHolidays(tx));
+    expect(holidays.map((item) => item.name)).toEqual([
+      "Tết Dương lịch",
+      "Tết Nguyên đán",
+      "Nghỉ lễ 30/4 và 1/5",
+    ]);
+    expect(loadHolidays(db)).toEqual(holidays);
+    const year = db.select().from(schema.schoolYears).get()!;
+    for (const { fromDate, toDate } of holidays) {
+      expect(fromDate >= year.startDate && toDate <= year.endDate).toBe(true);
+    }
+    for (const date of [...SEED_WEEK_DATES, "2027-01-16"]) {
+      expect(holidayOn(date, holidays)).toBeNull();
+    }
+    // 19 tuần lịch trừ đúng 2 tuần Tết và hai ngày 30/4, 1/5.
+    const { startDate, endDate, weeks } = all.semester2();
+    expect(teachingDays(startDate, endDate, holidays)).toBe(weeks * 6 - 2);
   });
 
   it("số học sinh đăng ký không vượt sức chứa phòng", () => {

@@ -1,7 +1,15 @@
 import { groupBy } from "./collections";
-import { isDateInRange, sessionLabel, weekdayLabel } from "./dates";
+import {
+  addDays,
+  formatDate,
+  isDateInRange,
+  sessionLabel,
+  weekdayLabel,
+  type DateRange,
+} from "./dates";
 import { nameLookup, staffNameLookup } from "./names";
 import type {
+  AssignmentDates,
   Named,
   SemesterRange,
   StaffName,
@@ -11,7 +19,7 @@ import type {
 } from "./types";
 import { slotsNeeded } from "./workload";
 
-export interface TimetableAssignment {
+export interface TimetableAssignment extends AssignmentDates {
   id: number;
   classId: number;
   subjectId: number;
@@ -27,6 +35,11 @@ export interface TimetableData {
   classes: readonly Named[];
   staff: readonly StaffName[];
   subjects: readonly Named[];
+  /**
+   * Khoảng ngày bản này áp dụng, lấy từ `appliedDates`. Bỏ trống thì KHÔNG xét ngày của phân công:
+   * chỉ dùng khi chắc rằng mọi phân công đều trọn học kỳ.
+   */
+  applied?: DateRange;
 }
 
 export interface Placement extends TimetableCell {
@@ -35,6 +48,7 @@ export interface Placement extends TimetableCell {
 
 export type PlacementConflictCode =
   | "assignment_not_found"
+  | "assignment_inactive"
   | "slot_not_found"
   | "class_busy"
   | "staff_busy"
@@ -67,12 +81,17 @@ export type TimetableIssueCode =
   | "class_busy"
   | "staff_busy"
   | "assignment_mismatch"
+  | "assignment_inactive"
+  | "assignment_ending"
   | "over_assigned"
   | "under_assigned";
 
 export interface TimetableIssue {
   code: TimetableIssueCode;
-  /** `error` phải sửa trước khi công bố; `warning` (còn tiết chưa xếp) chỉ cần hỏi lại. */
+  /**
+   * `error` phải sửa trước khi công bố; `warning` (còn tiết chưa xếp, phân công kết thúc giữa chừng)
+   * chỉ cần hỏi lại.
+   */
   severity: "error" | "warning";
   message: string;
   slotIds: number[];
@@ -89,12 +108,24 @@ export function cellLabel(cell: TimetableCell): string {
   return `${weekdayLabel(cell.weekday)}, tiết ${cell.period} buổi ${sessionLabel(cell.session)}`;
 }
 
+/** Lý do phân công chưa hoặc không còn hiệu lực vào ngày `date`; null là còn hiệu lực. */
+function inactiveReason({ fromDate, toDate }: AssignmentDates, date: string): string | null {
+  if (toDate !== null && toDate < date) {
+    return `phân công đã kết thúc ngày ${formatDate(toDate)}, trước ngày áp dụng ${formatDate(date)}`;
+  }
+  if (fromDate !== null && fromDate > date) {
+    return `phân công bắt đầu từ ngày ${formatDate(fromDate)}, sau ngày áp dụng ${formatDate(date)}`;
+  }
+  return null;
+}
+
+/** `adding` là xếp thêm một tiết mới, nên xét cả hiệu lực và số tiết còn lại của phân công. */
 function checkCells(
   data: TimetableData,
   assignmentId: number,
   cells: readonly TimetableCell[],
   ignoreSlotIds: readonly number[],
-  checkQuota: boolean,
+  adding: boolean,
 ): PlacementConflict[][] {
   const assignment = data.assignments.find((item) => item.id === assignmentId);
   if (!assignment) {
@@ -106,6 +137,15 @@ function checkCells(
   const className = nameLookup(data.classes, "Lớp");
   const staffName = staffNameLookup(data.staff);
   const subjectName = nameLookup(data.subjects, "Môn");
+  const lesson = `${subjectName(assignment.subjectId)} lớp ${className(assignment.classId)} của ${staffName(assignment.staffId)}`;
+
+  const inactive = adding && data.applied ? inactiveReason(assignment, data.applied.from) : null;
+  if (inactive) {
+    return cells.map(() => [
+      { code: "assignment_inactive", message: `${lesson}: ${inactive}`, slotId: null },
+    ]);
+  }
+
   const subjectOf = new Map(data.assignments.map((item) => [item.id, item.subjectId]));
 
   // Duyệt các ô một lần, chỉ giữ ô của đúng lớp hoặc đúng GV đang xếp.
@@ -125,10 +165,10 @@ function checkCells(
     const classSlot = classSlots.get(cellKey(cell));
     if (classSlot) {
       const subjectId = subjectOf.get(classSlot.assignmentId);
-      const lesson = subjectId === undefined ? "" : ` ${subjectName(subjectId)}`;
+      const occupying = subjectId === undefined ? "" : ` ${subjectName(subjectId)}`;
       conflicts.push({
         code: "class_busy",
-        message: `Lớp ${className(assignment.classId)} đã có tiết${lesson} của ${staffName(classSlot.staffId)} ở tiết này`,
+        message: `Lớp ${className(assignment.classId)} đã có tiết${occupying} của ${staffName(classSlot.staffId)} ở tiết này`,
         slotId: classSlot.id,
       });
     }
@@ -140,8 +180,7 @@ function checkCells(
         slotId: staffSlot.id,
       });
     }
-    if (checkQuota && placed >= needed) {
-      const lesson = `${subjectName(assignment.subjectId)} lớp ${className(assignment.classId)} của ${staffName(assignment.staffId)}`;
+    if (adding && placed >= needed) {
       conflicts.push({
         code: "assignment_full",
         message:
@@ -187,7 +226,7 @@ const SLOT_NOT_FOUND: PlacementConflict = {
 
 /**
  * Các lý do không chuyển được một tiết sang ô khác. Chuyển ô không làm tăng số tiết
- * nên không xét điều kiện "đã xếp đủ".
+ * nên không xét điều kiện "đã xếp đủ" và ngày hiệu lực của phân công.
  */
 export function findMoveConflicts(
   data: TimetableData,
@@ -293,7 +332,6 @@ export function listTimetableIssues(data: TimetableData): TimetableIssue[] {
 
   const slotsByAssignment = groupBy(slots, (slot) => slot.assignmentId);
   for (const row of remainingPeriods(data.assignments, slots)) {
-    if (row.remainingPeriods === 0 && row.excessPeriods === 0) continue;
     const assignment = assignmentById.get(row.assignmentId)!;
     const lesson = `${subjectName(assignment.subjectId)} lớp ${className(assignment.classId)} (${staffName(assignment.staffId)})`;
     const ratio = `${row.placedPeriods}/${row.requiredPeriods}`;
@@ -301,6 +339,32 @@ export function listTimetableIssues(data: TimetableData): TimetableIssue[] {
       slotIds: slotIds(slotsByAssignment.get(row.assignmentId) ?? []),
       assignmentId: row.assignmentId,
     };
+
+    if (data.applied) {
+      const { from, to } = data.applied;
+      const inactive = inactiveReason(assignment, from);
+      if (inactive) {
+        // Tiết của phân công này phải gỡ hết, nên không xét tiếp đang thiếu hay dư mấy tiết.
+        if (row.placedPeriods > 0) {
+          errors.push({
+            code: "assignment_inactive",
+            severity: "error",
+            message: `${lesson} đang có ${row.placedPeriods} tiết nhưng ${inactive}`,
+            ...common,
+          });
+        }
+        continue;
+      }
+      if (row.placedPeriods > 0 && assignment.toDate !== null && assignment.toDate < to) {
+        warnings.push({
+          code: "assignment_ending",
+          severity: "warning",
+          message: `${lesson} có phân công kết thúc ngày ${formatDate(assignment.toDate)}, trong khi bản này áp dụng đến ${formatDate(to)}`,
+          ...common,
+        });
+      }
+    }
+
     if (row.excessPeriods > 0) {
       errors.push({
         code: "over_assigned",
@@ -308,7 +372,7 @@ export function listTimetableIssues(data: TimetableData): TimetableIssue[] {
         message: `${lesson} xếp dư ${row.excessPeriods} tiết so với phân công (${ratio})`,
         ...common,
       });
-    } else {
+    } else if (row.remainingPeriods > 0) {
       warnings.push({
         code: "under_assigned",
         severity: "warning",
@@ -365,4 +429,23 @@ export function activeVersion<V extends TimetableVersion>(
     }
   }
   return found;
+}
+
+/**
+ * Khoảng ngày bản TKB áp dụng nếu được công bố: từ ngày hiệu lực đến hôm trước bản công bố kế tiếp
+ * của cùng học kỳ, không có bản kế tiếp thì đến hết học kỳ.
+ */
+export function appliedDates(
+  version: { semesterId: number; effectiveFrom: string },
+  versions: readonly TimetableVersion[],
+  semester: Pick<SemesterRange, "endDate">,
+): DateRange {
+  const from = version.effectiveFrom;
+  let to = semester.endDate;
+  for (const other of versions) {
+    const next = other.effectiveFrom;
+    if (other.semesterId !== version.semesterId || other.status !== "published") continue;
+    if (next !== null && next > from && next <= to) to = addDays(next, -1);
+  }
+  return { from, to };
 }

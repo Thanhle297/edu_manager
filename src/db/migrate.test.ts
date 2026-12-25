@@ -1,8 +1,16 @@
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createDb } from "./client";
 import { runMigrations } from "./migrate";
-import { schoolYears, staffDuties } from "./schema";
+import {
+  leaves,
+  schoolYears,
+  staff,
+  staffDuties,
+  substitutions,
+  timetableSlots,
+} from "./schema";
 import { createTestDb, type TestDb } from "./test-db";
 import { REQUIRED_TRIGGERS } from "./triggers";
 
@@ -25,6 +33,100 @@ it("báo lỗi khi cơ sở dữ liệu có dòng sai khóa ngoại", () => {
     .run();
   expect(() => runMigrations(test.db)).toThrow("sai khóa ngoại");
   expect(test.db.$client.pragma("foreign_keys", { simple: true })).toBe(1);
+});
+
+describe("nâng cấp từ migration cũ", () => {
+  /** Thư mục migration chỉ gồm các bản tới `last`. */
+  function folderUpTo(last: string): string {
+    const folder = path.join(test.directory, `drizzle-${last}`);
+    cpSync("drizzle", folder, { recursive: true });
+    const journalFile = path.join(folder, "meta/_journal.json");
+    const journal = JSON.parse(readFileSync(journalFile, "utf8")) as { entries: { tag: string }[] };
+    const index = journal.entries.findIndex(({ tag }) => tag === last);
+    journal.entries = journal.entries.slice(0, index + 1);
+    writeFileSync(journalFile, JSON.stringify(journal));
+    return folder;
+  }
+
+  it("từ 0002: thêm ngày cho phân công và bảng ngày nghỉ mà không mất dòng nào", () => {
+    test = createTestDb({ seed: true });
+    // Thêm dữ liệu trỏ tới tiết TKB, để cả chuỗi phân công, tiết, dạy thay đều được kiểm tra.
+    const slot = test.db.select().from(timetableSlots).limit(1).get()!;
+    const helper = test.db.select().from(staff).all().find((person) => person.kind === "boarding")!;
+    const { staffId, session, period } = slot;
+    test.db.insert(leaves).values({ staffId, fromDate: "2027-01-11", toDate: "2027-01-11" }).run();
+    test.db
+      .insert(substitutions)
+      .values({
+        date: "2027-01-11",
+        slotId: slot.id,
+        session,
+        period,
+        absentStaffId: staffId,
+        substituteStaffId: helper.id,
+      })
+      .run();
+
+    const old = createDb(path.join(test.directory, "cu.db"));
+    try {
+      const client = old.$client;
+      runMigrations(old, folderUpTo("0002_famous_tyrannus"));
+      const tables = client
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '__*'",
+        )
+        .pluck()
+        .all() as string[];
+      const columnsOf = new Map(
+        tables.map((table) => [
+          table,
+          (client.pragma(`table_info(${table})`) as { name: string }[]).map((column) => column.name),
+        ]),
+      );
+      expect(columnsOf.get("teaching_assignments")).not.toContain("from_date");
+      expect(tables).not.toContain("school_holidays");
+
+      // Chép dữ liệu mẫu vào file có cấu trúc cũ.
+      client.pragma("foreign_keys = OFF");
+      client.prepare("ATTACH ? AS mau").run(test.file);
+      for (const [table, columns] of columnsOf) {
+        client.exec(`INSERT INTO main.${table} (${columns}) SELECT ${columns} FROM mau.${table}`);
+      }
+      client.exec("DETACH mau");
+      client.pragma("foreign_keys = ON");
+      const readAll = () =>
+        Object.fromEntries(
+          [...columnsOf].map(([table, columns]) => [
+            table,
+            client.prepare(`SELECT ${columns} FROM ${table} ORDER BY rowid`).all(),
+          ]),
+        );
+      const before = readAll();
+      for (const table of ["teaching_assignments", "timetable_slots", "substitutions", "students"]) {
+        expect(before[table].length, table).toBeGreaterThan(0);
+      }
+
+      runMigrations(old);
+
+      expect(readAll()).toEqual(before);
+      const count = (sql: string) => client.prepare(`SELECT count(*) FROM ${sql}`).pluck().get();
+      expect(count("teaching_assignments WHERE from_date IS NULL AND to_date IS NULL")).toBe(
+        before.teaching_assignments.length,
+      );
+      expect(count("school_holidays")).toBe(0);
+      const triggers = client
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
+        .pluck()
+        .all();
+      expect(triggers).toEqual([...REQUIRED_TRIGGERS].sort());
+      expect(client.pragma("foreign_key_check")).toEqual([]);
+      expect(client.pragma("integrity_check", { simple: true })).toBe("ok");
+      // Khóa ngoại từ tiết TKB tới phân công vẫn hoạt động.
+      expect(() => client.exec("DELETE FROM teaching_assignments")).toThrow("FOREIGN KEY");
+    } finally {
+      old.$client.close();
+    }
+  });
 });
 
 const BREAKPOINT = "\n--> statement-breakpoint\n";

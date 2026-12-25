@@ -13,8 +13,10 @@ import {
 } from "@/db/schema";
 import {
   activeVersion,
+  appliedDates,
   compareVietnameseNames,
   remainingPeriods,
+  type DateRange,
   type TimetableAssignment,
   type VersionStatus,
 } from "@/domain";
@@ -26,13 +28,15 @@ type Version = typeof timetableVersions.$inferSelect;
 
 export interface TimetableSheet extends SheetData {
   version: Version;
+  /** Khoảng ngày bản này áp dụng, để các hàm của `@/domain` xét hiệu lực của phân công. */
+  applied: DateRange;
 }
 
 const byName = new Intl.Collator("vi", { numeric: true });
 
 /**
- * Phân công dùng để xếp một bản TKB. Mọi chỗ của trang thời khóa biểu đều đọc qua hàm này; nếu sau
- * này phân công có ngày bắt đầu và kết thúc thì chỉ cần lọc theo `version.effectiveFrom` ở đây.
+ * Phân công dùng để xếp một bản TKB. Mọi chỗ của trang thời khóa biểu đều đọc qua hàm này. Trả về cả
+ * phân công chưa hoặc không còn hiệu lực; các hàm của `@/domain` tự xét theo `applied` của bản.
  */
 function loadAssignments(
   db: DbExecutor,
@@ -45,6 +49,8 @@ function loadAssignments(
       subjectId: teachingAssignments.subjectId,
       staffId: teachingAssignments.staffId,
       periodsPerWeek: teachingAssignments.periodsPerWeek,
+      fromDate: teachingAssignments.fromDate,
+      toDate: teachingAssignments.toDate,
     })
     .from(teachingAssignments)
     .where(eq(teachingAssignments.semesterId, version.semesterId))
@@ -56,8 +62,14 @@ function loadSheet(db: DbExecutor, version: Version): TimetableSheet {
   const assignments = loadAssignments(db, version);
   const semester = db.select().from(semesters).where(eq(semesters.id, version.semesterId)).get()!;
   const staffIds = [...new Set(assignments.map((item) => item.staffId))];
+  const versions = db
+    .select()
+    .from(timetableVersions)
+    .where(eq(timetableVersions.semesterId, version.semesterId))
+    .all();
   return {
     version,
+    applied: appliedDates(version, versions, semester),
     assignments,
     slots: db
       .select({

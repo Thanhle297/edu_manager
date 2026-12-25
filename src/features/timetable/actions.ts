@@ -307,6 +307,8 @@ function versionOnDates(tx: DbExecutor) {
     semesters: tx.select().from(semesters).all(),
     versions: tx.select().from(timetableVersions).all(),
     slots: [],
+    // Chỉ tra bản áp dụng, việc đó không phụ thuộc ngày nghỉ.
+    holidays: [],
   });
   return (date: string) => schedule.versionOn(date)?.id;
 }

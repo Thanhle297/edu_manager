@@ -1,7 +1,9 @@
 import { groupBy } from "./collections";
 import { isDateInRange, sessionLabel, timesOverlap, weekdayOf } from "./dates";
+import { isHoliday } from "./holidays";
 import { activeVersion } from "./timetable";
 import type {
+  Holiday,
   Leave,
   PeriodTime,
   SemesterRange,
@@ -16,12 +18,14 @@ export interface ScheduleData<S extends VersionedSlot = VersionedSlot> {
   semesters: readonly SemesterRange[];
   versions: readonly TimetableVersion[];
   slots: readonly S[];
+  /** Ngày nghỉ của trường; phải phủ hết các ngày được xét. */
+  holidays: readonly Holiday[];
 }
 
 export interface Schedule<S extends VersionedSlot> {
-  /** Bản TKB áp dụng cho ngày đó. */
+  /** Bản TKB áp dụng cho ngày đó, kể cả khi hôm đó trường nghỉ. */
   versionOn(date: string): TimetableVersion | null;
-  /** Các tiết diễn ra trong ngày đó theo bản TKB áp dụng. */
+  /** Các tiết diễn ra trong ngày đó theo bản TKB áp dụng; rỗng vào ngày nghỉ của trường. */
   slotsOn(date: string): readonly S[];
 }
 
@@ -41,6 +45,7 @@ export function createSchedule<S extends VersionedSlot>(data: ScheduleData<S>): 
   return {
     versionOn,
     slotsOn(date) {
+      if (isHoliday(date, data.holidays)) return [];
       const version = versionOn(date);
       return (version && slotsByDay.get(`${version.id}-${weekdayOf(date)}`)) ?? [];
     },

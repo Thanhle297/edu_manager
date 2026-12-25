@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   addDays,
   addMonths,
+  clampToSemester,
   diffDays,
   eachDate,
   formatDate,
@@ -79,6 +80,16 @@ describe("cộng trừ ngày", () => {
     expect(isDateInRange("2027-01-06", "2027-01-01", "2027-01-05")).toBe(false);
     expect(isDateInRange("2026-12-31", "2027-01-01", null)).toBe(false);
     expect(isDateInRange("2030-01-01", "2027-01-01", null)).toBe(true);
+  });
+});
+
+describe("clampToSemester", () => {
+  it("ngày trong học kỳ giữ nguyên, ngoài học kỳ thì lấy ngày đầu hoặc ngày cuối", () => {
+    const semester = { startDate: "2027-01-11", endDate: "2027-05-22" };
+    expect(clampToSemester("2027-03-01", semester)).toBe("2027-03-01");
+    expect(clampToSemester("2027-01-11", semester)).toBe("2027-01-11");
+    expect(clampToSemester("2026-12-25", semester)).toBe("2027-01-11");
+    expect(clampToSemester("2027-06-01", semester)).toBe("2027-05-22");
   });
 });
 

@@ -20,6 +20,7 @@ const MONDAY = "2027-01-11";
 const TUESDAY = "2027-01-12";
 const NEXT_MONDAY = "2027-01-18";
 const [ABSENT, HELPER, OTHER] = [1, 2, 3];
+const ALL_TERM = { fromDate: null, toDate: null };
 
 const slot = (
   id: number,
@@ -80,8 +81,8 @@ function context(more: Partial<BoardContext> = {}): BoardContext {
     versions: [{ id: 10, semesterId: 1, effectiveFrom: MONDAY, status: "published" }],
     slots: [mondayFirst, mondayAfternoon, tuesdaySecond, helperTuesday],
     assignments: [
-      { id: 100, semesterId: 1, classId: 71, subjectId: 5, staffId: ABSENT },
-      { id: 200, semesterId: 1, classId: 72, subjectId: 5, staffId: HELPER },
+      { id: 100, semesterId: 1, classId: 71, subjectId: 5, staffId: ABSENT, ...ALL_TERM },
+      { id: 200, semesterId: 1, classId: 72, subjectId: 5, staffId: HELPER, ...ALL_TERM },
     ],
     staff: [person(ABSENT, "Lê An"), person(HELPER, "Trần Bình"), person(OTHER, "Vũ Cường")],
     staffSubjects: [],
@@ -98,6 +99,7 @@ function context(more: Partial<BoardContext> = {}): BoardContext {
     substitutions: [],
     shifts: [{ id: 1, name: "Trực ăn", startTime: "11:15", endTime: "12:15" }],
     duties: [],
+    holidays: [],
     ...more,
   };
 }

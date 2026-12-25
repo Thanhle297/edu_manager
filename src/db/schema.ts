@@ -123,6 +123,26 @@ export const semesters = sqliteTable(
   ],
 );
 
+/** Ngày nghỉ của trường (lễ, Tết), tính cả ngày và cả hai đầu. */
+export const schoolHolidays = sqliteTable(
+  "school_holidays",
+  {
+    id: id(),
+    schoolYearId: integer("school_year_id")
+      .notNull()
+      .references(() => schoolYears.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    fromDate: text("from_date").notNull(),
+    toDate: text("to_date").notNull(),
+  },
+  (t) => [
+    index("school_holidays_year_idx").on(t.schoolYearId, t.fromDate),
+    check("school_holidays_from_date_check", isDate("from_date")),
+    check("school_holidays_to_date_check", isDate("to_date")),
+    check("school_holidays_range_check", sql.raw("from_date <= to_date")),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // Danh mục
 // ---------------------------------------------------------------------------
@@ -349,13 +369,20 @@ export const teachingAssignments = sqliteTable(
       .references(() => staff.id, { onDelete: "restrict" }),
     /** Tổng của một GV được phép vượt định mức, nên không có CHECK giới hạn trên. */
     periodsPerWeek: real("periods_per_week").notNull(),
+    /** `null` là từ đầu học kỳ, để đổi ngày học kỳ thì không phải sửa phân công. */
+    fromDate: text("from_date"),
+    /** Ngày cuối còn hiệu lực; `null` là đến hết học kỳ. */
+    toDate: text("to_date"),
   },
   (t) => [
+    // SQLite coi các NULL là khác nhau nên phải đổi thành chuỗi rỗng. Chỉ mục này chưa chặn được hai
+    // dòng cùng 4 khóa chồng ngày nhau: nơi ghi phải kiểm tra bằng `assignmentsOverlap`.
     uniqueIndex("teaching_assignments_unique").on(
       t.semesterId,
       t.classId,
       t.subjectId,
       t.staffId,
+      sql.raw("coalesce(from_date, '')"),
     ),
     // Khóa cha cho FK kép của `timetable_slots`; SQLite đòi đúng một chỉ mục duy nhất trên 3 cột.
     uniqueIndex("teaching_assignments_slot_key").on(t.id, t.classId, t.staffId),
@@ -363,6 +390,9 @@ export const teachingAssignments = sqliteTable(
     index("teaching_assignments_subject_idx").on(t.subjectId),
     index("teaching_assignments_staff_idx").on(t.staffId, t.semesterId),
     check("teaching_assignments_periods_check", isHalfStep("periods_per_week", "> 0")),
+    check("teaching_assignments_from_date_check", isDate("from_date")),
+    check("teaching_assignments_to_date_check", isDate("to_date")),
+    check("teaching_assignments_range_check", sql.raw("from_date <= to_date")),
   ],
 );
 

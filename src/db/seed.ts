@@ -11,6 +11,7 @@ import {
   departments,
   dutyTypes,
   periodTimes,
+  schoolHolidays,
   schoolYears,
   semesters,
   staff,
@@ -64,6 +65,9 @@ type People = ReturnType<typeof seedStaff>;
 
 function seedCatalog(tx: DbTransaction) {
   const year = tx.insert(schoolYears).values(data.SCHOOL_YEAR).returning().get();
+  tx.insert(schoolHolidays)
+    .values(data.HOLIDAYS.map((holiday) => ({ ...holiday, schoolYearId: year.id })))
+    .run();
   const semesterId = idsBy(
     tx
       .insert(semesters)

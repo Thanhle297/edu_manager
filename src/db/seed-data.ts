@@ -15,6 +15,14 @@ export const SEMESTERS = [
   { number: 2, startDate: "2027-01-11", endDate: "2027-05-22", weeks: 17, isCurrent: true },
 ] as const;
 
+/** Tránh tuần có lịch trực mẫu và các ngày mà spec E2E dùng. */
+export const HOLIDAYS = [
+  { name: "Tết Dương lịch", fromDate: "2027-01-01", toDate: "2027-01-01" },
+  // Đúng 2 tuần học; mùng 1 Tết là 06/02/2027.
+  { name: "Tết Nguyên đán", fromDate: "2027-02-03", toDate: "2027-02-16" },
+  { name: "Nghỉ lễ 30/4 và 1/5", fromDate: "2027-04-30", toDate: "2027-05-01" },
+] as const;
+
 /** Thứ Hai của tuần có lịch trực mẫu, cũng là ngày áp dụng TKB mẫu. */
 export const SEED_WEEK_START = "2027-01-11";
 /** Năm ngày học trong tuần trên, ứng với thứ 2-6. */

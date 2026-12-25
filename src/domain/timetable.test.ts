@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   activeVersion,
+  appliedDates,
   cellKey,
   findConflictsByCell,
   findMoveConflicts,
@@ -17,11 +18,12 @@ const AN = 1;
 const BINH = 2;
 const CLASS_7A = 71;
 const CLASS_7B = 72;
+const allTerm = { fromDate: null, toDate: null };
 const assignments = [
-  { id: 101, classId: CLASS_7A, subjectId: 1, staffId: AN, periodsPerWeek: 2 },
-  { id: 102, classId: CLASS_7B, subjectId: 1, staffId: AN, periodsPerWeek: 2 },
-  { id: 103, classId: CLASS_7A, subjectId: 2, staffId: BINH, periodsPerWeek: 1.5 },
-  { id: 104, classId: CLASS_7B, subjectId: 2, staffId: BINH, periodsPerWeek: 1 },
+  { id: 101, classId: CLASS_7A, subjectId: 1, staffId: AN, periodsPerWeek: 2, ...allTerm },
+  { id: 102, classId: CLASS_7B, subjectId: 1, staffId: AN, periodsPerWeek: 2, ...allTerm },
+  { id: 103, classId: CLASS_7A, subjectId: 2, staffId: BINH, periodsPerWeek: 1.5, ...allTerm },
+  { id: 104, classId: CLASS_7B, subjectId: 2, staffId: BINH, periodsPerWeek: 1, ...allTerm },
 ];
 
 let nextId = 0;
@@ -284,6 +286,133 @@ describe("listTimetableIssues", () => {
     ]);
     expect(issues[0].slotIds).toEqual(classTwice.map((item) => item.id));
     expect(issues[4]).toMatchObject({ assignmentId: 102, slotIds: [staffTwice[1].id] });
+  });
+});
+
+describe("hiệu lực của phân công", () => {
+  const applied = { from: "2027-01-18", to: "2027-05-22" };
+  /** Bản TKB như `timetable`, với ngày hiệu lực riêng của vài phân công. */
+  const dated = (
+    dates: Record<number, Partial<{ fromDate: string; toDate: string }>>,
+    ...slots: TimetableSlot[]
+  ): TimetableData => ({
+    ...timetable(...slots),
+    assignments: assignments.map((item) => ({ ...item, ...dates[item.id] })),
+    applied,
+  });
+  const issuesOf = (data: TimetableData, id: number) =>
+    listTimetableIssues(data)
+      .filter((issue) => issue.assignmentId === id)
+      .map((issue) => [issue.code, issue.severity, issue.message]);
+
+  it("không xếp thêm được tiết của phân công đã hết hạn hoặc chưa bắt đầu", () => {
+    const place = (assignmentId: number, data: TimetableData) =>
+      findPlacementConflicts(data, { assignmentId, ...at(2, 1) });
+    const data = dated({ 101: { toDate: "2027-01-17" }, 103: { fromDate: "2027-01-19" } });
+    expect(place(101, data)).toEqual([
+      {
+        code: "assignment_inactive",
+        message:
+          "Toán lớp 7A của Nguyễn Thị An: phân công đã kết thúc ngày 17/01/2027, trước ngày áp dụng 18/01/2027",
+        slotId: null,
+      },
+    ]);
+    expect(place(103, data)[0].message).toContain(
+      "phân công bắt đầu từ ngày 19/01/2027, sau ngày áp dụng 18/01/2027",
+    );
+    expect(codes(findConflictsByCell(data, 101, [at(3, 1)]).get(cellKey(at(3, 1)))!)).toEqual([
+      "assignment_inactive",
+    ]);
+    // Còn hiệu lực đúng ngày áp dụng thì xếp được.
+    const edges = dated({ 101: { toDate: applied.from }, 103: { fromDate: applied.from } });
+    expect([place(101, edges), place(103, edges)]).toEqual([[], []]);
+  });
+
+  it("tiết đã xếp của phân công hết hạn vẫn chuyển chỗ được để gỡ rối", () => {
+    const moving = slot(101, 2, 1);
+    const data = dated({ 101: { toDate: "2027-01-17" } }, moving);
+    expect(findMoveConflicts(data, moving.id, at(4, 1))).toEqual([]);
+  });
+
+  it("còn tiết của phân công không hiệu lực là lỗi, không báo thêm thiếu hay dư tiết", () => {
+    const old = [slot(104, 2, 1), slot(104, 3, 1)];
+    const early = slot(103, 5, 1);
+    const data = dated({ 104: { toDate: "2027-01-17" }, 103: { fromDate: "2027-02-01" } }, ...old, early);
+    expect(issuesOf(data, 104)).toEqual([
+      [
+        "assignment_inactive",
+        "error",
+        "Ngữ văn lớp 7B (Trần Văn Bình) đang có 2 tiết nhưng phân công đã kết thúc ngày 17/01/2027, trước ngày áp dụng 18/01/2027",
+      ],
+    ]);
+    expect(issuesOf(data, 103)).toEqual([
+      [
+        "assignment_inactive",
+        "error",
+        "Ngữ văn lớp 7A (Trần Văn Bình) đang có 1 tiết nhưng phân công bắt đầu từ ngày 01/02/2027, sau ngày áp dụng 18/01/2027",
+      ],
+    ]);
+    const [issue] = listTimetableIssues(data).filter((item) => item.assignmentId === 104);
+    expect(issue.slotIds).toEqual(old.map((item) => item.id));
+  });
+
+  it("phân công hết hạn hoặc chưa bắt đầu mà không có tiết thì không tính là chưa xếp", () => {
+    const data = dated({ 101: { toDate: "2027-01-17" }, 102: { fromDate: "2027-02-01" } });
+    expect(issuesOf(data, 101)).toEqual([]);
+    expect(issuesOf(data, 102)).toEqual([]);
+    expect(issuesOf(data, 103).map(([code]) => code)).toEqual(["under_assigned"]);
+  });
+
+  it("phân công kết thúc trong lúc bản còn áp dụng thì cảnh báo", () => {
+    const slots = [slot(104, 2, 1)];
+    expect(issuesOf(dated({ 104: { toDate: "2027-03-14" } }, ...slots), 104)).toEqual([
+      [
+        "assignment_ending",
+        "warning",
+        "Ngữ văn lớp 7B (Trần Văn Bình) có phân công kết thúc ngày 14/03/2027, trong khi bản này áp dụng đến 22/05/2027",
+      ],
+    ]);
+    // Kết thúc đúng ngày cuối bản áp dụng thì không sao.
+    expect(issuesOf(dated({ 104: { toDate: applied.to } }, ...slots), 104)).toEqual([]);
+  });
+
+  it("phân công trọn học kỳ thì kết quả như khi không xét ngày", () => {
+    const data = timetable(slot(101, 2, 1), slot(104, 2, 2), slot(104, 3, 2), slot(102, 2, 1));
+    expect(listTimetableIssues({ ...data, applied })).toEqual(listTimetableIssues(data));
+  });
+});
+
+describe("appliedDates", () => {
+  const version = (
+    id: number,
+    effectiveFrom: string,
+    more: { semesterId?: number; status?: TimetableVersion["status"] } = {},
+  ) => ({ id, semesterId: 2, effectiveFrom, status: "published" as const, ...more });
+  const semester = { endDate: "2027-05-22" };
+
+  it("đến hôm trước bản công bố kế tiếp, không có thì đến hết học kỳ", () => {
+    const versions = [
+      version(4, "2027-04-05"),
+      version(1, "2027-01-11"),
+      version(3, "2027-03-01"),
+      version(2, "2027-02-01", { status: "draft" }),
+      version(9, "2027-01-20", { semesterId: 1 }),
+    ];
+    expect(appliedDates(versions[1], versions, semester)).toEqual({
+      from: "2027-01-11",
+      to: "2027-02-28",
+    });
+    // Bản nháp: tính như thể đã công bố.
+    expect(appliedDates(versions[3], versions, semester)).toEqual({
+      from: "2027-02-01",
+      to: "2027-02-28",
+    });
+    expect(appliedDates(versions[0], versions, semester).to).toBe("2027-05-22");
+  });
+
+  it("bản cùng ngày hiệu lực không cắt ngắn nhau; bản kế tiếp nằm ngoài học kỳ thì bỏ qua", () => {
+    const versions = [version(1, "2027-01-11"), version(2, "2027-01-11"), version(3, "2027-08-01")];
+    expect(appliedDates(versions[0], versions, semester).to).toBe("2027-05-22");
   });
 });
 

@@ -41,6 +41,19 @@ export interface SemesterRange {
   endDate: string;
 }
 
+/** Ngày nghỉ của trường: nghỉ cả ngày, tính cả hai đầu. */
+export interface Holiday {
+  name: string;
+  fromDate: string;
+  toDate: string;
+}
+
+/** Thời gian hiệu lực của một phân công, tính cả hai đầu; null là từ đầu, đến hết học kỳ. */
+export interface AssignmentDates {
+  fromDate: string | null;
+  toDate: string | null;
+}
+
 export interface TimetableVersion {
   id: number;
   semesterId: number;

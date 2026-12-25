@@ -15,14 +15,15 @@ import { publishQuestion, type PublishEffects } from "./publish-question";
 import type { SlotChange } from "./schemas";
 import { isInView, parseView, viewHref } from "./view";
 
+const allTerm = { fromDate: null, toDate: null };
 const cell = (weekday: number, period = 1) => ({ weekday, session: "S" as const, period });
 
 // GV 1 dạy Toán cả hai lớp, GV 2 dạy Văn lớp 1.
 const data: SheetData = {
   assignments: [
-    { id: 1, classId: 1, subjectId: 1, staffId: 1, periodsPerWeek: 2 },
-    { id: 2, classId: 1, subjectId: 2, staffId: 2, periodsPerWeek: 2 },
-    { id: 3, classId: 2, subjectId: 1, staffId: 1, periodsPerWeek: 1 },
+    { id: 1, classId: 1, subjectId: 1, staffId: 1, periodsPerWeek: 2, ...allTerm },
+    { id: 2, classId: 1, subjectId: 2, staffId: 2, periodsPerWeek: 2, ...allTerm },
+    { id: 3, classId: 2, subjectId: 1, staffId: 1, periodsPerWeek: 1, ...allTerm },
   ],
   slots: [
     { id: 10, assignmentId: 1, classId: 1, staffId: 1, ...cell(2) },

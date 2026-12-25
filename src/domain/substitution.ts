@@ -1,10 +1,13 @@
+import { isAssignmentActive } from "./assignments";
 import { groupBy } from "./collections";
 import { eachDate, formatDate, timesOverlap, weekDates } from "./dates";
+import { isHoliday } from "./holidays";
 import { compareVietnameseNames, nameLookup } from "./names";
 import { createSchedule, leaveCovers, periodLabel, periodTimeLookup } from "./schedule";
 import type { ScheduleData } from "./schedule";
 import { compareCells } from "./timetable";
 import type {
+  AssignmentDates,
   BoardingShift,
   DutyStatus,
   Leave,
@@ -33,13 +36,13 @@ export interface SubstituteStaff {
  * hết tuần chứa ngày dạy thay để đếm đúng số tiết trong tuần.
  */
 export interface SubstitutionContext extends ScheduleData {
-  assignments: readonly {
+  assignments: readonly (AssignmentDates & {
     id: number;
     semesterId: number;
     classId: number;
     subjectId: number;
     staffId: number;
-  }[];
+  })[];
   staff: readonly SubstituteStaff[];
   staffSubjects: readonly { staffId: number; subjectId: number }[];
   subjects: readonly Named[];
@@ -265,7 +268,10 @@ export function canSubstitute(
   return { allowed: blocks.length === 0, blocks };
 }
 
-/** Đếm số tiết phải dạy của từng người trong các ngày đã cho, gồm cả tiết dạy thay. */
+/**
+ * Đếm số tiết phải dạy của từng người trong các ngày đã cho, gồm cả tiết dạy thay. Lượt dạy thay ghi
+ * trước khi trường khai ngày nghỉ vẫn còn trong dữ liệu nhưng không tính.
+ */
 function countPeriods(
   context: SubstitutionContext,
   prepared: PreparedRequest,
@@ -278,7 +284,7 @@ function countPeriods(
       if (!prepared.isOnLeave(slot.staffId, date, slot.session)) add(slot.staffId);
     }
   }
-  const inRange = new Set(dates);
+  const inRange = new Set(dates.filter((date) => !isHoliday(date, context.holidays)));
   for (const item of context.substitutions) {
     if (inRange.has(item.date)) add(item.substituteStaffId);
   }
@@ -298,8 +304,12 @@ export function suggestSubstitutes(
   if ("code" in prepared) return [];
 
   const { slot, semesterId } = prepared;
-  const assignments = context.assignments.filter((item) => item.semesterId === semesterId);
-  const subjectId = assignments.find((item) => item.id === slot.assignmentId)?.subjectId ?? null;
+  // Môn của tiết tra thẳng theo id: tiết đã công bố vẫn dạy dù phân công của nó đã hết hạn.
+  const subjectId =
+    context.assignments.find((item) => item.id === slot.assignmentId)?.subjectId ?? null;
+  const assignments = context.assignments.filter(
+    (item) => item.semesterId === semesterId && isAssignmentActive(item, request.date),
+  );
   const departmentId =
     context.staff.find((person) => person.id === slot.staffId)?.departmentId ?? null;
 

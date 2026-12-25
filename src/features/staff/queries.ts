@@ -21,6 +21,7 @@ import { compareVietnameseNames, computeWorkload, type Workload } from "@/domain
 import type { SelectedSemester } from "@/lib/semester-shared";
 import { today } from "@/lib/today";
 import { requireAdmin } from "@/server/authz";
+import { loadHolidays } from "@/server/holidays";
 
 export interface StaffRow {
   id: number;
@@ -202,7 +203,11 @@ export async function getStaffDetail(
       )
       .get()?.value ?? null;
   const assignments = db
-    .select({ periodsPerWeek: teachingAssignments.periodsPerWeek })
+    .select({
+      periodsPerWeek: teachingAssignments.periodsPerWeek,
+      fromDate: teachingAssignments.fromDate,
+      toDate: teachingAssignments.toDate,
+    })
     .from(teachingAssignments)
     .where(
       and(
@@ -236,6 +241,8 @@ export async function getStaffDetail(
         assignments,
         duties,
         semester: selected,
+        date: today(),
+        holidays: loadHolidays(db),
         overrideStandardPeriods: override,
       }),
     },

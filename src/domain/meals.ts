@@ -1,6 +1,7 @@
 import { isDateInRange, weekdayOf } from "./dates";
+import { holidayOn } from "./holidays";
 import { compareVietnameseNames, nameLookup } from "./names";
-import type { AttendanceStatus, Named } from "./types";
+import type { AttendanceStatus, Holiday, Named } from "./types";
 
 export interface MealStudent {
   id: number;
@@ -28,6 +29,7 @@ export interface MealInput {
   classes: readonly Named[];
   /** Phòng ăn; truyền cả phòng ngủ cũng không sao. */
   locations: readonly Named[];
+  holidays: readonly Holiday[];
 }
 
 export interface MealTotals {
@@ -57,6 +59,8 @@ export interface DietNote {
 
 export interface MealCounts {
   date: string;
+  /** Tên ngày nghỉ của trường; null là ngày thường. Ngày nghỉ thì mọi số trong kết quả đều là 0. */
+  holiday: string | null;
   total: MealTotals;
   /** Chỉ gồm lớp có học sinh đăng ký, theo thứ tự `classes`; nhóm chưa xếp lớp đứng cuối. */
   byClass: MealGroup[];
@@ -92,6 +96,8 @@ export function effectiveEnrollments<E extends BoardingEnrollment>(
   return result;
 }
 
+const NO_MEALS: MealTotals = { registered: 0, absent: 0, meals: 0 };
+
 function createTally(items: readonly Named[], label: string, unassignedName: string) {
   const nameOf = nameLookup(items, label);
   const order = new Map(items.map((item, index) => [item.id, index]));
@@ -106,7 +112,7 @@ function createTally(items: readonly Named[], label: string, unassignedName: str
     add(id: number | null, isAbsent: boolean) {
       let group = groups.get(id);
       if (!group) {
-        group = { id, name: groupName(id), registered: 0, absent: 0, meals: 0 };
+        group = { id, name: groupName(id), ...NO_MEALS };
         groups.set(id, group);
       }
       count(group, isAbsent);
@@ -124,7 +130,8 @@ function count(totals: MealTotals, isAbsent: boolean) {
 
 /**
  * Số suất ăn của một ngày: học sinh đang học có đăng ký đúng ngày, đúng thứ, trừ em đã báo
- * vắng. Em chưa được điểm danh vẫn tính một suất.
+ * vắng. Em chưa được điểm danh vẫn tính một suất. Ngày nghỉ vẫn nêu đủ các lớp và phòng như ngày
+ * thường nhưng với số 0.
  */
 export function mealCounts(date: string, input: MealInput): MealCounts {
   const enrollments = effectiveEnrollments(date, input.enrollments);
@@ -135,7 +142,7 @@ export function mealCounts(date: string, input: MealInput): MealCounts {
   );
   const classTally = createTally(input.classes, "Lớp", "Chưa xếp lớp");
   const locationTally = createTally(input.locations, "Phòng", "Chưa xếp phòng ăn");
-  const total: MealTotals = { registered: 0, absent: 0, meals: 0 };
+  const total = { ...NO_MEALS };
   const dietNotes: DietNote[] = [];
 
   for (const student of input.students) {
@@ -167,5 +174,24 @@ export function mealCounts(date: string, input: MealInput): MealCounts {
       compareVietnameseNames(a.fullName, b.fullName) ||
       a.studentId - b.studentId,
   );
-  return { date, total, byClass: classTally.list(), byLocation: locationTally.list(), dietNotes };
+  const holiday = holidayOn(date, input.holidays);
+  if (holiday) {
+    const closed = (group: MealGroup): MealGroup => ({ ...group, ...NO_MEALS });
+    return {
+      date,
+      holiday: holiday.name,
+      total: { ...NO_MEALS },
+      byClass: classTally.list().map(closed),
+      byLocation: locationTally.list().map(closed),
+      dietNotes: [],
+    };
+  }
+  return {
+    date,
+    holiday: null,
+    total,
+    byClass: classTally.list(),
+    byLocation: locationTally.list(),
+    dietNotes,
+  };
 }

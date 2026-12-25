@@ -46,6 +46,7 @@ function input(overrides: Partial<MealInput> = {}): MealInput {
       { id: ROOM_1, name: "Phòng ăn 1" },
       { id: ROOM_2, name: "Phòng ăn 2" },
     ],
+    holidays: [],
     ...overrides,
   };
 }
@@ -54,6 +55,7 @@ describe("mealCounts", () => {
   it("đếm theo lớp, theo phòng và tổng; chưa điểm danh vẫn tính suất", () => {
     expect(mealCounts(MONDAY, input())).toEqual({
       date: MONDAY,
+      holiday: null,
       total: { registered: 3, absent: 0, meals: 3 },
       byClass: [
         { id: 62, name: "6B", registered: 1, absent: 0, meals: 1 },
@@ -141,6 +143,25 @@ describe("mealCounts", () => {
     expect(effectiveEnrollments("2027-03-03", enrollments).has(1)).toBe(false);
     // Thứ Tư 10/03/2027.
     expect(effectiveEnrollments("2027-03-10", enrollments).get(1)?.id).toBe(1);
+  });
+
+  it("ngày nghỉ: 0 suất ở mọi nhóm kèm tên ngày nghỉ; ngày kề bên không đổi", () => {
+    const holiday = { name: "Nghỉ bão", fromDate: MONDAY, toDate: "2027-01-12" };
+    const more: Partial<MealInput> = {
+      enrollments: [enroll(1, 1, { dietNote: "Ăn chay" }), enroll(2, 2), enroll(3, 3)],
+      attendance: [{ studentId: 2, date: MONDAY, status: "excused" }],
+    };
+    const normal = mealCounts(MONDAY, input(more));
+    const closed = mealCounts(MONDAY, input({ ...more, holidays: [holiday] }));
+    const none = { registered: 0, absent: 0, meals: 0 };
+    expect(normal.total.meals).toBe(2);
+    expect(closed).toMatchObject({ holiday: "Nghỉ bão", total: none, dietNotes: [] });
+    expect(closed.byClass).toEqual(normal.byClass.map((group) => ({ ...group, ...none })));
+    expect(closed.byLocation).toEqual(normal.byLocation.map((group) => ({ ...group, ...none })));
+    // Dữ liệu còn nguyên: bỏ ngày nghỉ thì trở lại số cũ, ngày khác không bị ảnh hưởng.
+    expect(mealCounts(MONDAY, input({ ...more, holidays: [] }))).toEqual(normal);
+    const next = mealCounts("2027-01-13", input({ ...more, holidays: [holiday] }));
+    expect(next).toMatchObject({ holiday: null, total: { registered: 3, absent: 0, meals: 3 } });
   });
 
   it("nhóm chưa xếp lớp, chưa xếp phòng đứng cuối và vẫn được đếm", () => {

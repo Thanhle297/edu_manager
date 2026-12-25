@@ -32,6 +32,7 @@ import {
 import { groupBy } from "@/domain/collections";
 import { now } from "@/lib/now";
 import { requireAdmin, requireStaff } from "@/server/authz";
+import { loadHolidays } from "@/server/holidays";
 import {
   buildRows,
   compareLessons,
@@ -104,6 +105,7 @@ function loadContext(db: DbExecutor, fromDate: string, toDate: string, slotId?: 
     substitutions: db.select().from(substitutions).where(inRange).all(),
     shifts: db.select().from(boardingShifts).all(),
     duties: db.select().from(boardingDuties).where(between(boardingDuties.date, from, to)).all(),
+    holidays: loadHolidays(db),
   };
 }
 

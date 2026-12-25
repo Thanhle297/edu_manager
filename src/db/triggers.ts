@@ -10,8 +10,13 @@ import "server-only";
  * bảng khác nhắc tới nó. Cả sáu bảng dưới đây đều được nhắc tới nên migration sẽ dừng và hoàn tác,
  * không mất dữ liệu.
  *
- * Cách làm: thêm `DROP TRIGGER` cho mọi trigger dưới đây vào đầu migration đó và chép lại các câu
- * `CREATE TRIGGER` vào cuối. `runMigrations()` đối chiếu danh sách này, nên quên tạo lại là báo lỗi.
+ * Chỉ thêm cột (kể cả cột có CHECK) thì đừng dựng lại bảng: giữ snapshot, thay SQL sinh ra bằng
+ * `ALTER TABLE ... ADD` viết tay như `drizzle/0003_dated_assignments_holidays.sql`. drizzle-kit còn viết
+ * hỏng chỉ mục có biểu thức (`teaching_assignments_unique`), nên câu đó cũng phải viết tay.
+ *
+ * Buộc phải dựng lại thì thêm `DROP TRIGGER` cho mọi trigger dưới đây vào đầu migration đó và chép lại
+ * các câu `CREATE TRIGGER` vào cuối. `runMigrations()` đối chiếu danh sách này, nên quên tạo lại là báo
+ * lỗi.
  */
 export const REQUIRED_TRIGGERS = [
   "staff_duties_homeroom_insert",
