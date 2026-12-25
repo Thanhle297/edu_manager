@@ -101,7 +101,7 @@ test("giới hạn số lần đăng nhập sai", async ({ page }) => {
   await expect(loginAlert(page)).toContainText("quá nhiều lần");
 });
 
-test("layout BGH: đủ menu, chọn học kỳ được lưu, trang chưa làm báo tiếng Việt", async ({ page }) => {
+test("layout BGH: đủ menu, chọn học kỳ được lưu, địa chỉ sai báo tiếng Việt", async ({ page }) => {
   await loginAs(page, "admin");
   await page.goto("/tai-khoan");
   const menu = page.getByRole("navigation", { name: "Menu quản trị" });
@@ -140,6 +140,10 @@ test("layout BGH: đủ menu, chọn học kỳ được lưu, trang chưa làm 
   await expect(menu.getByRole("link", { name: "Phân công" })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("admin-375-menu.png") });
   await menu.getByRole("link", { name: "Phân công" }).click();
+  await expect(page).toHaveURL(/\/phan-cong$/);
+  await expect(page.getByRole("heading", { level: 1, name: /Phân công/ })).toBeVisible();
+
+  await page.goto("/khong-co-trang-nay");
   await expect(page.getByRole("heading", { name: "Không tìm thấy trang" })).toBeVisible();
 });
 

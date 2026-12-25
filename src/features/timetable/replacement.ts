@@ -3,31 +3,27 @@
  * đang sửa phân công. Không phải Server Action: nơi gọi đã `requireAdmin()`.
  */
 import "server-only";
-import { count, inArray } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, lt } from "drizzle-orm";
 import type { DbExecutor } from "@/db/client";
-import { semesters, timetableSlots, timetableVersions } from "@/db/schema";
+import { semesters, teachingAssignments, timetableSlots, timetableVersions } from "@/db/schema";
 import {
   activeVersion,
   cellLabel,
   compareCells,
   findPlacementConflicts,
   formatDate,
+  isAssignmentActive,
   nameLookup,
+  staffNameLookup,
   type TimetableSlot,
 } from "@/domain";
 import type { getSheetLoader } from "./queries";
 
 type Version = typeof timetableVersions.$inferSelect;
 
-/** Tạo một bản nháp với các tiết cho sẵn. */
-export function insertDraft(
-  tx: DbExecutor,
-  values: Pick<Version, "semesterId" | "name" | "effectiveFrom">,
-  slots: readonly TimetableSlot[],
-): Version {
-  const draft = tx.insert(timetableVersions).values(values).returning().get();
+function insertSlots(tx: DbExecutor, versionId: number, slots: readonly TimetableSlot[]): void {
   const rows = slots.map(({ weekday, session, period, assignmentId, classId, staffId }) => ({
-    versionId: draft.id,
+    versionId,
     weekday,
     session,
     period,
@@ -36,6 +32,16 @@ export function insertDraft(
     staffId,
   }));
   if (rows.length > 0) tx.insert(timetableSlots).values(rows).run();
+}
+
+/** Tạo một bản nháp với các tiết cho sẵn. */
+export function insertDraft(
+  tx: DbExecutor,
+  values: Pick<Version, "semesterId" | "name" | "effectiveFrom">,
+  slots: readonly TimetableSlot[],
+): Version {
+  const draft = tx.insert(timetableVersions).values(values).returning().get();
+  insertSlots(tx, draft.id, slots);
   return draft;
 }
 
@@ -117,24 +123,107 @@ export interface ReplacementDraft {
   moved: number;
   /** Tiết để trống: "Toán lớp 6A, Thứ Hai, tiết 3 buổi sáng: Lê Minh Đức đang dạy lớp 7B tiết này". */
   unplaced: string[];
+  /**
+   * Tiết còn lại trong bản nháp của phân công không dạy vào ngày đó, khiến bản chưa công bố được:
+   * "Toán lớp 6A (Lê Minh Đức): 4 tiết".
+   */
+  inactive: string[];
+  /** Tên bản nháp áp dụng trước ngày đó đã xử lý hết các phân công trên; `null` là không có. */
+  handledBy: string | null;
+  /** `true` khi sửa tiếp vào bản nháp đang có của ngày đó, `false` khi tạo bản mới. */
+  reused: boolean;
 }
 
 /**
- * Tạo MỘT bản nháp áp dụng từ `date`: chép bản đã công bố áp dụng vào ngày đó, chuyển tiết của từng phân
- * công cũ sang phân công mới tương ứng; mỗi phân công cũ chỉ có trong một cặp. Tiết không chuyển được (GV
- * mới đang bận, hoặc phân công mới ít tiết hơn) thì để trống. Tiết của phân công khác đã hết hiệu lực vẫn
- * giữ để người dùng thấy lỗi.
+ * Bản nháp mới nhất áp dụng trước `date` mà không còn tiết của phân công nào trong `stale`, và đã có
+ * tiết của phân công khác cùng lớp, môn thay vào. Chỉ xét bản mà công bố xong thì áp dụng vào `date`,
+ * tức không sớm hơn bản `current` đang áp dụng ngày đó.
+ */
+function earlierDraftHandling(
+  tx: DbExecutor,
+  current: Version | null,
+  stale: readonly { id: number; classId: number; subjectId: number }[],
+  date: string,
+): string | null {
+  if (stale.length === 0 || !current) return null;
+  const drafts = tx
+    .select()
+    .from(timetableVersions)
+    .where(
+      and(
+        eq(timetableVersions.semesterId, current.semesterId),
+        eq(timetableVersions.status, "draft"),
+        gte(timetableVersions.effectiveFrom, current.effectiveFrom),
+        lt(timetableVersions.effectiveFrom, date),
+      ),
+    )
+    .orderBy(desc(timetableVersions.effectiveFrom), desc(timetableVersions.id))
+    .all();
+  const found = drafts.find((draft) => {
+    const lessons = tx
+      .select({
+        id: teachingAssignments.id,
+        classId: teachingAssignments.classId,
+        subjectId: teachingAssignments.subjectId,
+      })
+      .from(timetableSlots)
+      .innerJoin(teachingAssignments, eq(teachingAssignments.id, timetableSlots.assignmentId))
+      .where(eq(timetableSlots.versionId, draft.id))
+      .all();
+    return stale.every(
+      (old) =>
+        !lessons.some((lesson) => lesson.id === old.id) &&
+        lessons.some(
+          (lesson) => lesson.classId === old.classId && lesson.subjectId === old.subjectId,
+        ),
+    );
+  });
+  return found?.name ?? null;
+}
+
+/** Bản nháp mới nhất áp dụng đúng ngày `date` mà còn tiết của các phân công. */
+function draftHolding(tx: DbExecutor, assignmentIds: readonly number[], date: string) {
+  return tx
+    .select()
+    .from(timetableVersions)
+    .where(
+      and(
+        eq(timetableVersions.status, "draft"),
+        eq(timetableVersions.effectiveFrom, date),
+        inArray(
+          timetableVersions.id,
+          tx
+            .select({ id: timetableSlots.versionId })
+            .from(timetableSlots)
+            .where(inArray(timetableSlots.assignmentId, [...assignmentIds])),
+        ),
+      ),
+    )
+    .orderBy(desc(timetableVersions.id))
+    .get();
+}
+
+/**
+ * Chuyển tiết của từng phân công cũ sang phân công mới tương ứng trong MỘT bản nháp áp dụng từ `date`;
+ * mỗi phân công cũ chỉ có trong một cặp. Đã có bản nháp đúng ngày đó còn tiết của phân công cũ thì sửa
+ * ngay trong bản đó (đổi hai lần cùng ngày mà ra hai bản thì không bản nào công bố được), chưa có thì
+ * chép bản đã công bố áp dụng vào ngày đó thành bản mới. Tiết không chuyển được (GV mới đang bận, hoặc
+ * phân công mới ít tiết hơn) thì để trống. Tiết của phân công khác đã hết hiệu lực vẫn giữ để người
+ * dùng thấy lỗi.
  *
- * Trả `null` và không ghi gì khi ngày đó chưa có bản công bố, hoặc bản đó không có tiết của phân công cũ
- * nào. Gọi sau khi đã ghi các phân công mới; `load` lấy từ `await getSheetLoader()` trước khi mở
- * transaction.
+ * Trả `null` và không ghi gì khi không có bản nháp như trên, và ngày đó chưa có bản công bố hoặc bản đó
+ * không có tiết của phân công cũ nào. Gọi sau khi đã ghi các phân công mới; `load` lấy từ
+ * `await getSheetLoader()` trước khi mở transaction.
  */
 export function createReplacementDraft(
   tx: DbExecutor,
   load: Awaited<ReturnType<typeof getSheetLoader>>,
   { pairs, date }: { pairs: readonly ReplacementPair[]; date: string },
 ): ReplacementDraft | null {
-  const source = versionLookup(tx).versionOn(date);
+  const oldIds = pairs.map((pair) => pair.fromAssignmentId);
+  const existing = draftHolding(tx, oldIds, date);
+  const current = versionLookup(tx).versionOn(date);
+  const source = existing ?? current;
   if (!source) return null;
   const sheet = load(
     tx,
@@ -155,10 +244,10 @@ export function createReplacementDraft(
   const subjects = new Map(sheet.subjects.map((subject) => [subject.id, subject]));
   const applied = { ...sheet.applied, from: date };
   // Gỡ hết tiết cũ rồi mới xếp, để hai GV đổi lớp cho nhau ở cùng một tiết không bị coi là trùng giờ.
-  const removed = new Set(pairs.map((pair) => pair.fromAssignmentId));
+  const removed = new Set(oldIds);
   const slots = sheet.slots.filter((slot) => !removed.has(slot.assignmentId));
   const unplaced: string[] = [];
-  let moved = 0;
+  const added: TimetableSlot[] = [];
   let name = `Đổi giáo viên ${changes.length} phân công từ ${formatDate(date)}`;
   for (const { toAssignmentId, replaced } of changes) {
     const target = sheet.assignments.find((item) => item.id === toAssignmentId);
@@ -174,7 +263,7 @@ export function createReplacementDraft(
       const conflicts = findPlacementConflicts({ ...sheet, applied, slots }, next);
       if (conflicts.length === 0) {
         slots.push(next);
-        moved += 1;
+        added.push(next);
       } else {
         const reasons = conflicts.map((conflict) => conflict.message).join("; ");
         unplaced.push(`${subject?.name} lớp ${className(classId)}, ${cellLabel(slot)}: ${reasons}`);
@@ -182,7 +271,31 @@ export function createReplacementDraft(
     }
   }
 
+  const moved = added.length;
+  const stale = sheet.assignments.filter(
+    (item) =>
+      !isAssignmentActive(item, date) && slots.some((slot) => slot.assignmentId === item.id),
+  );
+  const staffName = staffNameLookup(sheet.staff);
+  const inactive = stale.map((item) => {
+    const periods = slots.filter((slot) => slot.assignmentId === item.id).length;
+    return `${subjects.get(item.subjectId)?.name} lớp ${className(item.classId)} (${staffName(item.staffId)}): ${periods} tiết`;
+  });
+  const handledBy = earlierDraftHandling(tx, current, stale, date);
+  const outcome = { moved, unplaced, inactive, handledBy };
+  if (existing) {
+    tx.delete(timetableSlots)
+      .where(
+        and(
+          eq(timetableSlots.versionId, existing.id),
+          inArray(timetableSlots.assignmentId, oldIds),
+        ),
+      )
+      .run();
+    insertSlots(tx, existing.id, added);
+    return { id: existing.id, name: existing.name, ...outcome, reused: true };
+  }
   const { semesterId } = source;
   const draft = insertDraft(tx, { semesterId, name, effectiveFrom: date }, slots);
-  return { id: draft.id, name, moved, unplaced };
+  return { id: draft.id, name, ...outcome, reused: false };
 }

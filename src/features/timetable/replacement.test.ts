@@ -325,6 +325,37 @@ describe("createReplacementDraft với nhiều phân công cùng ngày", () => {
     expect(await publish(draft!.id)).toMatchObject({ ok: true });
   });
 
+  it("đổi hai lần cùng ngày thì sửa tiếp vào bản nháp đang có, và công bố được", async () => {
+    const changes = split();
+    const receivers = changes.map(([, id]) => id);
+    removeSlots((slot) => receivers.includes(slot.staffId));
+    const count = versionCount();
+    const { draft: first } = await replaceAll(changes.slice(0, 3));
+    const { draft: second, created } = await replaceAll(changes.slice(3));
+    expect(first).toMatchObject({ reused: false, moved: 12 });
+    expect(second).toMatchObject({ reused: true, moved: 12, id: first!.id, name: first!.name });
+    expect(versionCount()).toBe(count + 1);
+    expect(slotsOf(first!.id).some((slot) => slot.staffId === staffId("GV03"))).toBe(false);
+    for (const item of created) {
+      expect(slotsOf(first!.id).filter((slot) => slot.assignmentId === item.id)).toHaveLength(4);
+    }
+    expect(await publish(first!.id)).toMatchObject({ ok: true });
+  });
+
+  it("nhiều bản nháp cùng ngày còn tiết thì sửa bản mới nhất", async () => {
+    const [change, next] = split();
+    const older = await duplicateVersion({ sourceId: published, name: "Cũ", effectiveFrom: DATE });
+    const newer = await duplicateVersion({ sourceId: published, name: "Mới", effectiveFrom: DATE });
+    if (!older.ok || !newer.ok) throw new Error("không nhân bản được");
+    const before = contentOf(older.data.id);
+    removeSlots((slot) => slot.staffId === next[1]);
+    const count = versionCount();
+    const { draft } = await replaceAll([change]);
+    expect(draft).toMatchObject({ reused: true, id: newer.data.id, name: "Mới" });
+    expect(versionCount()).toBe(count);
+    expect(contentOf(older.data.id)).toEqual(before);
+  });
+
   it("một phần trùng giờ thì để trống đúng phần đó, nêu rõ môn, lớp và tiết", async () => {
     const changes = split();
     const slots = slotsOf(published);

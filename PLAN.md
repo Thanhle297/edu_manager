@@ -3,7 +3,7 @@
 Trạng thái: ĐÃ DUYỆT (25/12/2026)
 
 ## Tiến độ (cập nhật 25/12/2026)
-Đã xong, đã review và commit: T1, T2, T3, T4, T5, T7, T8, T9, T10, T14, T15, T16. Còn lại: T6, T11, T12, T13 (theo thứ tự này).
+Đã xong, đã review và commit: T1, T2, T3, T4, T5, T7, T8, T9, T10, T14, T15, T16, T6. Còn lại: T11, T12 (song song), rồi T13.
 
 **Chủ dự án đã quyết (25/12/2026):** thêm ngày bắt đầu/kết thúc cho phân công và thêm danh mục ngày nghỉ của trường. Chi tiết ở T14, T15, T16, T6. Phần chi tiết này đã duyệt 25/12/2026.
 
@@ -16,7 +16,7 @@ Trạng thái: ĐÃ DUYỆT (25/12/2026)
 
 **Ghi chú cho task sau:**
 - Dạy thay (hiếm, chưa làm): khai ngày nghỉ đè lên lượt dạy thay, xóa đơn nghỉ, rồi bỏ ngày nghỉ khi ngày đó đã qua thì lượt ấy vẫn vào tổng tháng, kèm nhãn "cần xem lại". Nên nhắc lúc xóa đơn nghỉ.
-- T6: chỉ mục duy nhất chỉ chặn trùng ngày bắt đầu, nên nơi ghi phải gọi `assignmentsOverlap` cho các dòng cùng 4 khóa. Đổi GV hai lần cùng ngày D: lần sau phải sửa tiếp vào bản nháp đang có của ngày D, vì hai bản nháp riêng thì bản nào cũng còn tiết của phân công đã đóng. Truyền mọi phân công của học kỳ vào `computeWorkload`, không lọc trước.
+- T11, T12: phân công, khối lượng GV, độ phủ chương trình lấy từ `getAssignmentBoard(semester, date)` ở `@/features/assignments/queries`.
 - T11: dùng `getMealReport`, `getMonthlySummary` và `tally`, `getSubstitutionBoard`, `getTimetable` + `buildGrid`, `getPayReport`; không tính lại.
 - T12: "tiết chưa có người dạy thay" là `status !== "covered"`; `listMySubstitutions` cho trang GV; lịch GV cần query riêng với `requireStaff` và `activeVersion`.
 - T13: README phải dặn proxy ngược ghi đè `X-Forwarded-For`, đặt `NODE_ENV`, `DATABASE_PATH`, `BETTER_AUTH_URL`, không chạy `db:seed` trên máy chủ; thử nhập một file Excel thật của trường.

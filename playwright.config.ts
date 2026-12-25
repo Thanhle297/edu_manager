@@ -34,6 +34,8 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   timeout: 60_000,
+  // `next dev` biên dịch từng trang ở lần mở đầu tiên; máy tải nặng thì quá 5 giây mặc định.
+  expect: { timeout: 15_000 },
   reporter: [["list"]],
   use: {
     baseURL,

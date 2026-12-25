@@ -579,10 +579,16 @@ test("ngày nghỉ: thêm, sửa, xóa; chồng ngày, ngoài năm học, đã t
   await fill("Thử", "2027-03-05", "2027-03-04");
   await expect(dialog).toContainText("Đến ngày phải từ Từ ngày trở đi.");
 
-  sql("UPDATE boarding_duties SET status = 'done' WHERE date = '2027-01-11'");
+  const duties = sql<{ id: number; status: string; rate: number | null }>(
+    "SELECT id, status, rate_vnd_snapshot AS rate FROM boarding_duties WHERE date = '2027-01-11'",
+  );
+  // Lượt đã trực bắt buộc có đơn giá chốt.
+  sql("UPDATE boarding_duties SET status = 'done', rate_vnd_snapshot = 50000 WHERE date = '2027-01-11'");
   await fill("Thử", "2027-01-11", "2027-01-11");
   await expect(dialog).toContainText("đã có lượt trực xác nhận vào ngày 11/01/2027");
-  sql("UPDATE boarding_duties SET status = 'planned' WHERE date = '2027-01-11'");
+  for (const { id, status, rate } of duties) {
+    sql("UPDATE boarding_duties SET status = ?, rate_vnd_snapshot = ? WHERE id = ?", status, rate, id);
+  }
   expect(saved("Thử")).toBe(0);
 
   // Ngoài học kỳ nhưng trong năm học.
