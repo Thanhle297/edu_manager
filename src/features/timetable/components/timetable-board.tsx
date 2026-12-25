@@ -270,7 +270,7 @@ export function TimetableBoard({
 
           {sheet.assignments.length === 0 ? (
             <p className="text-muted-foreground">
-              Học kỳ này chưa có phân công giảng dạy.{" "}
+              Chưa có phân công giảng dạy nào áp dụng vào ngày {formatDate(version.effectiveFrom)}.{" "}
               <Link href="/phan-cong" className="font-medium text-primary underline">
                 Vào Phân công
               </Link>{" "}

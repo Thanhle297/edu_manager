@@ -7,7 +7,14 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/components/use-hydrated";
-import { cellKey, cellLabel, nameLookup, remainingPeriods, staffNameLookup } from "@/domain";
+import {
+  cellKey,
+  cellLabel,
+  isAssignmentActive,
+  nameLookup,
+  remainingPeriods,
+  staffNameLookup,
+} from "@/domain";
 import type { ActionResult } from "@/lib/action";
 
 import { changeTimetable } from "../actions";
@@ -55,7 +62,7 @@ export function TimetableEditor({
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
-  const { version, assignments } = sheet;
+  const { version, assignments, applied } = sheet;
   const editable = version.status === "draft";
 
   // Hiện ngay kết quả tạm; máy chủ trả lời xong thì React bỏ phần tạm và dùng `sheet.slots` mới.
@@ -134,7 +141,11 @@ export function TimetableEditor({
 
   const tray = useMemo(
     () =>
-      remainingPeriods(assignments, slots)
+      // Phân công hết hiệu lực vào ngày áp dụng thì không xếp nữa, chỉ nêu ở danh sách vấn đề.
+      remainingPeriods(
+        assignments.filter((item) => isAssignmentActive(item, applied.from)),
+        slots,
+      )
         .filter((row) => isInView(view, names.assignment(row.assignmentId)!))
         .map((row): TrayItem => {
           const { subjectId, classId, staffId } = names.assignment(row.assignmentId)!;
@@ -147,7 +158,7 @@ export function TimetableEditor({
             color: subject?.color ?? "transparent",
           };
         }),
-    [assignments, slots, view, names],
+    [assignments, applied, slots, view, names],
   );
 
   /** `undone` là bước đang được hoàn tác, khi `change` là bước ngược của nó. */
@@ -339,6 +350,7 @@ export function TimetableEditor({
       </div>
       <IssueList
         data={data}
+        draft={editable}
         hrefOfClass={(classId) => viewHref(version.id, { ...view, mode: "lop", classId })}
         onOpenClass={(classId) => onViewChange({ ...view, mode: "lop", classId })}
       />

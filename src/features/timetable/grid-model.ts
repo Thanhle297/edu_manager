@@ -2,8 +2,10 @@
 import {
   cellKey,
   cellLabel,
+  isAssignmentActive,
   sessionLabel,
   weekdayLabel,
+  type DateRange,
   type PeriodTime,
   type StaffName,
   type TimetableAssignment,
@@ -34,6 +36,8 @@ export interface SheetData {
   subjects: readonly SheetSubject[];
   /** Khung giờ, buổi sáng trước. */
   periods: readonly PeriodTime[];
+  /** Khoảng ngày bản này áp dụng. */
+  applied: DateRange;
 }
 
 export interface GridItem {
@@ -44,6 +48,8 @@ export interface GridItem {
   title: string;
   subtitle: string;
   color: string | null;
+  /** Phân công của tiết chưa hoặc không còn hiệu lực vào ngày áp dụng: "Hết hiệu lực"; `null` là bình thường. */
+  flag: string | null;
   /** Vị trí và nội dung ô, cho trình đọc màn hình. */
   label: string;
 }
@@ -62,6 +68,11 @@ export interface GridModel {
 
 /** Thay tên môn khi tiết đã xếp không còn phân công tương ứng; phải gỡ ra trước khi công bố. */
 const NO_ASSIGNMENT = "Không có phân công";
+
+function flagOf(assignment: TimetableAssignment | undefined, date: string): string | null {
+  if (!assignment || isAssignmentActive(assignment, date)) return null;
+  return assignment.toDate !== null && assignment.toDate < date ? "Hết hiệu lực" : "Chưa hiệu lực";
+}
 
 const initials = (words: readonly string[]) => words.map((word) => `${word[0]}.`).join("");
 
@@ -107,7 +118,7 @@ export function buildGrid(data: SheetData, view: TimetableViewState, editable: b
   const slotAt = new Map(
     slots.map((slot) => [scopedId(byStaff ? slot.staffId : slot.classId, slot), slot]),
   );
-  const subjectOf = new Map(data.assignments.map((item) => [item.id, item.subjectId]));
+  const assignments = new Map(data.assignments.map((item) => [item.id, item]));
   const subjects = new Map(data.subjects.map((item) => [item.id, item]));
   const classNames = new Map(data.classes.map((item) => [item.id, item.name]));
   const fullNames = new Map(data.staff.map((item) => [item.id, item.fullName]));
@@ -118,9 +129,20 @@ export function buildGrid(data: SheetData, view: TimetableViewState, editable: b
     const slot = slotAt.get(id);
     const place = `${whole ? `Lớp ${classNames.get(scopeId)}, ` : ""}${cellLabel(cell)}`;
     if (!slot) {
-      return { id, cell, slot, title: "", subtitle: "", color: null, label: `${place}: trống` };
+      return {
+        id,
+        cell,
+        slot,
+        title: "",
+        subtitle: "",
+        color: null,
+        flag: null,
+        label: `${place}: trống`,
+      };
     }
-    const subject = subjects.get(subjectOf.get(slot.assignmentId) ?? 0);
+    const assignment = assignments.get(slot.assignmentId);
+    const subject = subjects.get(assignment?.subjectId ?? 0);
+    const flag = flagOf(assignment, data.applied.from);
     const className = classNames.get(slot.classId) ?? "";
     const teacher = fullNames.get(slot.staffId) ?? "";
     return {
@@ -130,7 +152,8 @@ export function buildGrid(data: SheetData, view: TimetableViewState, editable: b
       title: subject?.shortName ?? NO_ASSIGNMENT,
       subtitle: byStaff ? className : (shortNames.get(slot.staffId) ?? ""),
       color: subject?.color ?? null,
-      label: `${place}: ${subject?.name ?? NO_ASSIGNMENT}, ${byStaff ? `lớp ${className}` : teacher}`,
+      flag,
+      label: `${place}: ${subject?.name ?? NO_ASSIGNMENT}, ${byStaff ? `lớp ${className}` : teacher}${flag ? `, phân công ${flag.toLowerCase()}` : ""}`,
     };
   };
 

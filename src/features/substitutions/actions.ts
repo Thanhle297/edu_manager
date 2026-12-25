@@ -25,6 +25,7 @@ import {
   compareLessons,
   dayContext,
   hasEnded,
+  holidayProblem,
   leavesOverlap,
   personLookup,
   rankSubstitutes,
@@ -300,6 +301,9 @@ function readSeenSubstitution(
   context: BoardContext,
   { date, slotId, expected }: { date: string; slotId: number; expected: SeenSubstitution },
 ): SubstitutionRecord | null {
+  // Lượt ghi trước khi trường khai ngày nghỉ thì giữ nguyên, trang cũ cũng không sửa hay bỏ được.
+  const holiday = holidayProblem(context, date);
+  if (holiday) throw new StaleError(holiday);
   const current =
     context.substitutions.find((item) => item.date === date && item.slotId === slotId) ?? null;
   const same =

@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatPeriods } from "@/domain";
+import { formatDate, formatPeriods } from "@/domain";
 import { TextField } from "@/components/text-field";
 import {
   ActionForm,
@@ -138,11 +138,19 @@ function QuotaForm({
   );
 }
 
+/** Ví dụ "vượt 68 tiết", cùng cách viết với `Workload.statusLabel`. */
+function differenceLabel(difference: number): string {
+  if (difference === 0) return "đủ tiết";
+  return `${difference > 0 ? "vượt" : "thiếu"} ${formatPeriods(Math.abs(difference))} tiết`;
+}
+
 function SemesterCards({
   staffId,
   active,
   semesterId,
   semesterName,
+  startDate,
+  endDate,
   standard,
   semester,
 }: {
@@ -150,16 +158,24 @@ function SemesterCards({
   active: boolean;
   semesterId: number;
   semesterName: string;
+  startDate: string;
+  endDate: string;
   standard: number;
   semester: StaffSemester;
 }) {
-  const { workload } = semester;
-  const figures = [
-    ["Định mức", workload.standardPeriods],
-    ["Giảm trừ", workload.reductionPeriods],
-    ["Định mức sau giảm trừ", workload.effectiveStandard],
-    ["Đang dạy", workload.totalPeriods],
-  ] as const;
+  const { workload, workloadDate } = semester;
+  const periods = (value: number) => `${formatPeriods(value)} tiết`;
+  const weekly = [
+    ["Định mức", periods(workload.standardPeriods)],
+    ["Giảm trừ", periods(workload.reductionPeriods)],
+    ["Định mức sau giảm trừ", periods(workload.effectiveStandard)],
+    ["Đang dạy", periods(workload.totalPeriods)],
+    ["Kết quả", workload.statusLabel],
+  ];
+  const wholeSemester = [
+    ["Tổng số tiết", periods(workload.semesterPeriods)],
+    ["Kết quả", differenceLabel(workload.semesterDifference)],
+  ];
 
   return (
     <div className="space-y-4">
@@ -217,16 +233,11 @@ function SemesterCards({
           <CardTitle>Định mức tiết, {semesterName}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-            {figures.map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt>{label}</dt>
-                <dd className="text-right font-medium">{formatPeriods(value)} tiết</dd>
-              </div>
-            ))}
-            <dt>Kết quả</dt>
-            <dd className="text-right font-medium">{workload.statusLabel}</dd>
-          </dl>
+          <Figures title={`Mỗi tuần, tính tại ngày ${formatDate(workloadDate)}`} rows={weekly} />
+          <Figures
+            title={`Cả học kỳ, từ ${formatDate(startDate)} đến ${formatDate(endDate)}`}
+            rows={wholeSemester}
+          />
           {active ? (
             <QuotaForm
               key={`${semesterId}-${semester.override}`}
@@ -242,6 +253,22 @@ function SemesterCards({
   );
 }
 
+function Figures({ title, rows }: { title: string; rows: string[][] }) {
+  return (
+    <section>
+      <h3 className="mb-1 text-muted-foreground">{title}</h3>
+      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt>{label}</dt>
+            <dd className="text-right font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 export function StaffDetailView({
   detail,
   options,
@@ -249,7 +276,13 @@ export function StaffDetailView({
 }: {
   detail: StaffDetail;
   options: StaffFormOptions;
-  selected: { id: number; name: string; standardPeriods: number } | null;
+  selected: {
+    id: number;
+    name: string;
+    startDate: string;
+    endDate: string;
+    standardPeriods: number;
+  } | null;
 }) {
   const { person, semester, impact } = detail;
   const [dialog, setDialog] = useState<"deactivate" | "delete" | null>(null);
@@ -307,6 +340,8 @@ export function StaffDetailView({
             active={person.active}
             semesterId={selected.id}
             semesterName={selected.name}
+            startDate={selected.startDate}
+            endDate={selected.endDate}
             standard={selected.standardPeriods}
             semester={semester}
           />

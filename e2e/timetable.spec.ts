@@ -584,6 +584,85 @@ test("tạo bản trống, xếp vài tiết liền nhau từ khay", async ({ pa
   await page.screenshot({ path: test.info().outputPath("ban-trong.png"), fullPage: true });
 });
 
+test("phân công hết hiệu lực: đánh dấu tiết, không công bố được; kết thúc giữa chừng thì cảnh báo riêng", async ({
+  page,
+}) => {
+  const ofClass = classId("6A");
+  const [{ id: assignment }] = query<{ id: number }>(
+    `SELECT a.id FROM teaching_assignments a JOIN subjects s ON s.id = a.subject_id
+     WHERE a.class_id = ? AND s.code = 'TOAN'`,
+    ofClass,
+  );
+  const setEnd = (date: string | null) =>
+    query("UPDATE teaching_assignments SET to_date = ? WHERE id = ?", date, assignment);
+  await loginAs(page, "admin");
+  const draft = await duplicate(page, SEEDED, "Đổi giáo viên", "2027-02-22");
+  const lessons = slotsOf(draft).filter((slot) => slot.assignment_id === assignment);
+  expect(lessons).toHaveLength(4);
+
+  setEnd("2027-01-31");
+  const url = `${PATH}?ban=${draft}&xem=lop&lop=${ofClass}`;
+  await page.goto(url);
+  await expect(page.locator("button[data-cell]", { hasText: "Hết hiệu lực" })).toHaveCount(4);
+  for (const lesson of lessons) {
+    await expect(gridCell(page, ofClass, lesson)).toHaveAccessibleName(/phân công hết hiệu lực/);
+  }
+  // Không còn phải xếp nên không nằm trong khay và không tính là thiếu tiết.
+  await expect(trayItem(page, assignment)).toHaveCount(0);
+  const row = page.getByRole("row", { name: /Đổi giáo viên/ });
+  await expect(row).toContainText("Đủ tiết");
+  await expect(page.getByText("1 lỗi phải sửa trước khi công bố")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("het-hieu-luc.png"), fullPage: true });
+  await page.goto(`${PATH}?ban=${draft}&xem=truong`);
+  await expect(gridCell(page, ofClass, lessons[0])).toHaveAccessibleName(/phân công hết hiệu lực/);
+  await page.screenshot({ path: test.info().outputPath("het-hieu-luc-toan-truong.png") });
+
+  await page.goto(url);
+  const open = page.getByRole("button", { name: "Công bố", exact: true });
+  const attempt = await capture(page, `"id":${draft}`, () => open.click());
+  const refused = page.getByRole("dialog", { name: "Chưa công bố được" });
+  const ended = "phân công đã kết thúc ngày 31/01/2027, trước ngày áp dụng 22/02/2027";
+  await expect(refused).toContainText(ended);
+  await expect(refused).toContainText("Hãy gỡ các tiết này");
+  await expect(refused.getByRole("button", { name: "Công bố" })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("khong-cong-bo-duoc.png") });
+  const [body] = JSON.parse(attempt.postData()!);
+  expect(await replay(page, attempt, { ...body, confirmed: "Đồng ý" })).toContain(ended);
+  expect(query("SELECT status FROM timetable_versions WHERE id = ?", draft)).toEqual([{ status: "draft" }]);
+  await page.keyboard.press("Escape");
+  await expect(refused).toHaveCount(0);
+
+  // Gỡ ra thì được, hoàn tác thì không vì là xếp thêm tiết cho phân công đã kết thúc.
+  await gridCell(page, ofClass, lessons[0]).click();
+  await page.getByRole("button", { name: "Gỡ ra" }).click();
+  await settled(page);
+  await page.getByRole("button", { name: "Hoàn tác" }).click();
+  await expect(page.locator("[data-sonner-toast]")).toContainText(ended);
+  await expect(gridCell(page, ofClass, lessons[0])).toHaveAccessibleName(/trống/);
+  await expect(row).toContainText("Đủ tiết");
+
+  // Kết thúc sau ngày áp dụng: xếp được, công bố được, nhưng nhắc phải có bản mới.
+  setEnd("2027-03-14");
+  await page.goto(url);
+  await expect(row).toContainText("Thiếu 1");
+  await trayItem(page, assignment).click();
+  await gridCell(page, ofClass, lessons[0]).click();
+  await settled(page);
+  await expect(page.getByText(/^1 phân công kết thúc giữa thời gian áp dụng/)).toBeVisible();
+  await expect(page.getByText("Tiết chưa xếp của cả trường")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("ket-thuc-giua-chung.png"), fullPage: true });
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: 'Công bố "Đổi giáo viên"' });
+  await expect(dialog).toContainText("1 phân công kết thúc giữa thời gian áp dụng");
+  await expect(dialog).toContainText("cần bản mới từ ngày 15/03/2027");
+  await expect(dialog).not.toContainText("chưa xếp");
+  await page.screenshot({ path: test.info().outputPath("cong-bo-ket-thuc-giua-chung.png") });
+  await dialog.getByRole("button", { name: "Hủy" }).click();
+
+  setEnd(null);
+  query("DELETE FROM timetable_versions WHERE id = ?", draft);
+});
+
 test("32 lớp: tiêu đề đứng yên khi cuộn, chọn một ô chỉ đổi cột của lớp đó", async ({ page }) => {
   const db = new Database(process.env.DATABASE_PATH!);
   const seeded = versionId(SEEDED);

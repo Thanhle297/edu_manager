@@ -35,11 +35,8 @@ export interface TimetableData {
   classes: readonly Named[];
   staff: readonly StaffName[];
   subjects: readonly Named[];
-  /**
-   * Khoảng ngày bản này áp dụng, lấy từ `appliedDates`. Bỏ trống thì KHÔNG xét ngày của phân công:
-   * chỉ dùng khi chắc rằng mọi phân công đều trọn học kỳ.
-   */
-  applied?: DateRange;
+  /** Khoảng ngày bản này áp dụng, lấy từ `appliedDates`. */
+  applied: DateRange;
 }
 
 export interface Placement extends TimetableCell {
@@ -139,7 +136,7 @@ function checkCells(
   const subjectName = nameLookup(data.subjects, "Môn");
   const lesson = `${subjectName(assignment.subjectId)} lớp ${className(assignment.classId)} của ${staffName(assignment.staffId)}`;
 
-  const inactive = adding && data.applied ? inactiveReason(assignment, data.applied.from) : null;
+  const inactive = adding ? inactiveReason(assignment, data.applied.from) : null;
   if (inactive) {
     return cells.map(() => [
       { code: "assignment_inactive", message: `${lesson}: ${inactive}`, slotId: null },
@@ -330,6 +327,7 @@ export function listTimetableIssues(data: TimetableData): TimetableIssue[] {
     });
   }
 
+  const { from, to } = data.applied;
   const slotsByAssignment = groupBy(slots, (slot) => slot.assignmentId);
   for (const row of remainingPeriods(data.assignments, slots)) {
     const assignment = assignmentById.get(row.assignmentId)!;
@@ -340,29 +338,26 @@ export function listTimetableIssues(data: TimetableData): TimetableIssue[] {
       assignmentId: row.assignmentId,
     };
 
-    if (data.applied) {
-      const { from, to } = data.applied;
-      const inactive = inactiveReason(assignment, from);
-      if (inactive) {
-        // Tiết của phân công này phải gỡ hết, nên không xét tiếp đang thiếu hay dư mấy tiết.
-        if (row.placedPeriods > 0) {
-          errors.push({
-            code: "assignment_inactive",
-            severity: "error",
-            message: `${lesson} đang có ${row.placedPeriods} tiết nhưng ${inactive}`,
-            ...common,
-          });
-        }
-        continue;
-      }
-      if (row.placedPeriods > 0 && assignment.toDate !== null && assignment.toDate < to) {
-        warnings.push({
-          code: "assignment_ending",
-          severity: "warning",
-          message: `${lesson} có phân công kết thúc ngày ${formatDate(assignment.toDate)}, trong khi bản này áp dụng đến ${formatDate(to)}`,
+    const inactive = inactiveReason(assignment, from);
+    if (inactive) {
+      // Tiết của phân công này phải gỡ hết, nên không xét tiếp đang thiếu hay dư mấy tiết.
+      if (row.placedPeriods > 0) {
+        errors.push({
+          code: "assignment_inactive",
+          severity: "error",
+          message: `${lesson} đang có ${row.placedPeriods} tiết nhưng ${inactive}`,
           ...common,
         });
       }
+      continue;
+    }
+    if (row.placedPeriods > 0 && assignment.toDate !== null && assignment.toDate < to) {
+      warnings.push({
+        code: "assignment_ending",
+        severity: "warning",
+        message: `${lesson} có phân công kết thúc ngày ${formatDate(assignment.toDate)}, trong khi bản này áp dụng đến ${formatDate(to)}`,
+        ...common,
+      });
     }
 
     if (row.excessPeriods > 0) {

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, gte } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNull, or } from "drizzle-orm";
 
 import { getDb } from "@/db/client";
 import {
@@ -17,7 +17,7 @@ import {
   user,
   type StaffKind,
 } from "@/db/schema";
-import { compareVietnameseNames, computeWorkload, type Workload } from "@/domain";
+import { clampToSemester, compareVietnameseNames, computeWorkload, type Workload } from "@/domain";
 import type { SelectedSemester } from "@/lib/semester-shared";
 import { today } from "@/lib/today";
 import { requireAdmin } from "@/server/authz";
@@ -97,6 +97,8 @@ export interface StaffSemester {
   /** Lớp của năm học, kèm tên GVCN hiện tại nếu có. */
   classes: { id: number; name: string; homeroom: string | null }[];
   override: number | null;
+  /** Ngày tính `workload`: hôm nay, nằm ngoài học kỳ thì ngày đầu hoặc ngày cuối học kỳ. */
+  workloadDate: string;
   workload: Workload;
 }
 
@@ -115,6 +117,7 @@ export interface StaffDetail {
   /** `null` khi chưa có học kỳ hoặc là bảo mẫu. */
   semester: StaffSemester | null;
   impact: {
+    /** Phân công trong học kỳ hiện tại chưa kết thúc tính đến hôm nay, kể cả phân công sẽ bắt đầu sau. */
     currentAssignments: number;
     /** Lớp đang chủ nhiệm trong học kỳ hiện tại. */
     homerooms: string[];
@@ -143,7 +146,13 @@ export async function getStaffDetail(
     .select({ total: count() })
     .from(teachingAssignments)
     .innerJoin(semesters, eq(semesters.id, teachingAssignments.semesterId))
-    .where(and(eq(teachingAssignments.staffId, staffId), eq(semesters.isCurrent, true)))
+    .where(
+      and(
+        eq(teachingAssignments.staffId, staffId),
+        eq(semesters.isCurrent, true),
+        or(isNull(teachingAssignments.toDate), gte(teachingAssignments.toDate, today())),
+      ),
+    )
     .get()!.total;
   const upcomingDuties = db
     .select({ total: count() })
@@ -217,6 +226,8 @@ export async function getStaffDetail(
     )
     .all();
 
+  const workloadDate = clampToSemester(today(), selected);
+
   return {
     person: { ...person, subjectIds },
     semester: {
@@ -237,11 +248,12 @@ export async function getStaffDetail(
           homeroom: homerooms.find((row) => row.classId === item.id)?.name ?? null,
         })),
       override,
+      workloadDate,
       workload: computeWorkload({
         assignments,
         duties,
         semester: selected,
-        date: today(),
+        date: workloadDate,
         holidays: loadHolidays(db),
         overrideStandardPeriods: override,
       }),

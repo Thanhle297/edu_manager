@@ -20,6 +20,7 @@ import {
   findSwapConflicts,
   formatDate,
   isDateInRange,
+  isHoliday,
   listTimetableIssues,
   nameLookup,
   periodLabel,
@@ -27,6 +28,7 @@ import {
   weekdayOf,
   type PlacementConflict,
   type TimetableCell,
+  type TimetableIssueCode,
   type TimetableSlot,
 } from "@/domain";
 import { getDutyContextLoader } from "@/features/boarding-duty/queries";
@@ -34,9 +36,12 @@ import { ActionError, runAction, type ActionResult } from "@/lib/action";
 import { today } from "@/lib/today";
 import { confirmation, countRows, write } from "@/lib/usage";
 import { requireAdmin } from "@/server/authz";
+import { loadHolidays } from "@/server/holidays";
 import { draftDigest, findLesson, SAME_LESSON } from "./change";
+import { issueText } from "./issue-text";
 import { publishQuestion } from "./publish-question";
 import { getSheetLoader, type TimetableSheet } from "./queries";
+import { insertDraft } from "./replacement";
 import {
   changeSchema,
   createVersionSchema,
@@ -177,7 +182,9 @@ export async function changeTimetable(input: unknown): Promise<ActionResult> {
     await requireAdmin();
     const { versionId, change } = changeSchema.parse(input);
     const load = await getSheetLoader();
-    save((tx) => applySlotChange(tx, load(tx, findDraft(tx, versionId)), change));
+    // Xếp thêm thì đọc cả phân công đó khi nó đã hết hiệu lực, để nêu đúng lý do từ chối.
+    const placing = change.kind === "place" ? [change.lesson.assignmentId] : [];
+    save((tx) => applySlotChange(tx, load(tx, findDraft(tx, versionId), placing), change));
     return undefined;
   });
 }
@@ -209,27 +216,13 @@ export async function duplicateVersion(input: unknown): Promise<ActionResult<{ i
     return save((tx) => {
       const { semesterId } = findVersion(tx, sourceId);
       assertInSemester(tx, semesterId, effectiveFrom);
-      const copy = tx
-        .insert(timetableVersions)
-        .values({ semesterId, name, effectiveFrom })
-        .returning({ id: timetableVersions.id })
-        .get();
       const slots = tx
         .select()
         .from(timetableSlots)
         .where(eq(timetableSlots.versionId, sourceId))
-        .all()
-        .map(({ weekday, session, period, assignmentId, classId, staffId }) => ({
-          versionId: copy.id,
-          weekday,
-          session,
-          period,
-          assignmentId,
-          classId,
-          staffId,
-        }));
-      if (slots.length > 0) tx.insert(timetableSlots).values(slots).run();
-      return copy;
+        .all();
+      const { id } = insertDraft(tx, { semesterId, name, effectiveFrom }, slots);
+      return { id };
     });
   });
 }
@@ -319,6 +312,7 @@ function versionOnDates(tx: DbExecutor) {
  */
 function relinkSubstitutions(tx: DbExecutor, sheet: TimetableSheet, versionId: number, to: string) {
   const versionOn = versionOnDates(tx);
+  const holidays = loadHolidays(tx);
   const className = nameLookup(sheet.classes, "Lớp");
   // Người dạy thay có thể không có phân công nào trong học kỳ nên đọc tên từ toàn bộ nhân sự.
   const staffName = staffNameLookup(
@@ -365,7 +359,10 @@ function relinkSubstitutions(tx: DbExecutor, sheet: TimetableSheet, versionId: n
     tx.update(substitutions).set({ slotId: target.id }).where(eq(substitutions.id, item.id)).run();
     moved += 1;
     const own = sameTime.find((slot) => slot.staffId === substituteStaffId);
-    if (own) clashing.push(`${text}, nhưng có tiết ở lớp ${className(own.classId)}`);
+    // Lượt ghi trước khi trường khai ngày nghỉ được giữ nhưng hôm đó không ai dạy.
+    if (own && !isHoliday(date, holidays)) {
+      clashing.push(`${text}, nhưng có tiết ở lớp ${className(own.classId)}`);
+    }
   }
   return { moved, dropped, clashing };
 }
@@ -414,7 +411,10 @@ export async function publishVersion(input: unknown): Promise<ActionResult<{ id:
       const errors = issues.filter((issue) => issue.severity === "error");
       if (errors.length > 0) {
         throw new ActionError(
-          ["Phải sửa các lỗi sau rồi mới công bố được:", ...errors.map((issue) => `- ${issue.message}`)].join("\n"),
+          [
+            "Phải sửa các lỗi sau rồi mới công bố được:",
+            ...errors.map((issue) => `- ${issueText(issue, sheet)}`),
+          ].join("\n"),
         );
       }
 
@@ -432,11 +432,14 @@ export async function publishVersion(input: unknown): Promise<ActionResult<{ id:
       const publishedId = markPublished(tx, version, sameDay.map((other) => other.id));
       const relinked = relinkSubstitutions(tx, sheet, publishedId, endDate);
 
+      const textOf = (code: TimetableIssueCode) =>
+        issues.filter((issue) => issue.code === code).map((issue) => issueText(issue, sheet));
       const question = publishQuestion({
         name,
         effectiveFrom,
         today: today(),
-        unplaced: issues.map((issue) => issue.message),
+        unplaced: textOf("under_assigned"),
+        ending: textOf("assignment_ending"),
         replaced: sameDay.map((other) => other.name),
         movedSubstitutions: relinked.moved,
         droppedSubstitutions: relinked.dropped,

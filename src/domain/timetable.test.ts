@@ -26,6 +26,9 @@ const assignments = [
   { id: 104, classId: CLASS_7B, subjectId: 2, staffId: BINH, periodsPerWeek: 1, ...allTerm },
 ];
 
+/** Khoảng ngày bản TKB áp dụng. */
+const applied = { from: "2027-01-18", to: "2027-05-22" };
+
 let nextId = 0;
 function slot(
   assignmentId: number,
@@ -62,6 +65,7 @@ function timetable(...slots: TimetableSlot[]): TimetableData {
       { id: 1, name: "Toán" },
       { id: 2, name: "Ngữ văn" },
     ],
+    applied,
   };
 }
 
@@ -290,7 +294,6 @@ describe("listTimetableIssues", () => {
 });
 
 describe("hiệu lực của phân công", () => {
-  const applied = { from: "2027-01-18", to: "2027-05-22" };
   /** Bản TKB như `timetable`, với ngày hiệu lực riêng của vài phân công. */
   const dated = (
     dates: Record<number, Partial<{ fromDate: string; toDate: string }>>,
@@ -298,7 +301,6 @@ describe("hiệu lực của phân công", () => {
   ): TimetableData => ({
     ...timetable(...slots),
     assignments: assignments.map((item) => ({ ...item, ...dates[item.id] })),
-    applied,
   });
   const issuesOf = (data: TimetableData, id: number) =>
     listTimetableIssues(data)
@@ -376,9 +378,22 @@ describe("hiệu lực của phân công", () => {
     expect(issuesOf(dated({ 104: { toDate: applied.to } }, ...slots), 104)).toEqual([]);
   });
 
-  it("phân công trọn học kỳ thì kết quả như khi không xét ngày", () => {
+  it("phân công trọn học kỳ thì kết quả không phụ thuộc ngày áp dụng", () => {
     const data = timetable(slot(101, 2, 1), slot(104, 2, 2), slot(104, 3, 2), slot(102, 2, 1));
-    expect(listTimetableIssues({ ...data, applied })).toEqual(listTimetableIssues(data));
+    const issues = listTimetableIssues(data);
+    expect(codes(issues)).toEqual([
+      "staff_busy",
+      "over_assigned",
+      "under_assigned",
+      "under_assigned",
+      "under_assigned",
+    ]);
+    for (const range of [
+      { from: "2027-01-11", to: "2027-01-11" },
+      { from: "2027-05-22", to: "2027-05-22" },
+    ]) {
+      expect(listTimetableIssues({ ...data, applied: range })).toEqual(issues);
+    }
   });
 });
 

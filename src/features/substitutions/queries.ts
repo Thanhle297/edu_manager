@@ -24,6 +24,8 @@ import {
   affectedSlots,
   compareVietnameseNames,
   eachDate,
+  holidayOn,
+  isHoliday,
   monthRange,
   uncoveredSlots,
   weekStart,
@@ -58,6 +60,8 @@ function loadContext(db: DbExecutor, fromDate: string, toDate: string, slotId?: 
     eachDate(from, to).map((date) => activeVersion(versions, date, semesterRows)?.id ?? 0),
   );
   const inRange = between(substitutions.date, from, to);
+  const holidays = loadHolidays(db);
+  const onSchoolDay = ({ date }: { date: string }) => !isHoliday(date, holidays);
   return {
     semesters: semesterRows,
     versions,
@@ -102,10 +106,15 @@ function loadContext(db: DbExecutor, fromDate: string, toDate: string, slotId?: 
       .from(leaves)
       .where(and(lte(leaves.fromDate, to), gte(leaves.toDate, from)))
       .all(),
-    substitutions: db.select().from(substitutions).where(inRange).all(),
+    substitutions: db.select().from(substitutions).where(inRange).all().filter(onSchoolDay),
     shifts: db.select().from(boardingShifts).all(),
-    duties: db.select().from(boardingDuties).where(between(boardingDuties.date, from, to)).all(),
-    holidays: loadHolidays(db),
+    duties: db
+      .select()
+      .from(boardingDuties)
+      .where(between(boardingDuties.date, from, to))
+      .all()
+      .filter(onSchoolDay),
+    holidays,
   };
 }
 
@@ -130,6 +139,8 @@ export interface SubstitutionBoard {
   from: string;
   to: string;
   today: string;
+  /** Các ngày trường nghỉ trong khoảng, kèm tên ngày nghỉ; những ngày này không có tiết nào. */
+  holidays: { date: string; name: string }[];
   rows: SubstitutionRow[];
   /** Ca trực bán trú chưa diễn ra của người nghỉ. */
   duties: DutyOnLeave[];
@@ -156,6 +167,10 @@ export async function getSubstitutionBoard(from: string, to: string): Promise<Su
     from,
     to,
     today: moment.date,
+    holidays: eachDate(from, to).flatMap((date) => {
+      const holiday = holidayOn(date, context.holidays);
+      return holiday ? [{ date, name: holiday.name }] : [];
+    }),
     rows: buildRows(context, from, to, moment),
     duties: dutiesOnLeave(context, from, to).map((duty) => {
       const shift = shifts.get(duty.shiftId)!;
@@ -290,10 +305,12 @@ export interface MySubstitution {
   note: string | null;
 }
 
-/** Lịch dạy thay của chính người đang đăng nhập, xếp theo ngày, buổi, tiết. */
+/** Lịch dạy thay của chính người đang đăng nhập, xếp theo ngày, buổi, tiết; bỏ ngày trường nghỉ. */
 export async function listMySubstitutions(from: string, to: string): Promise<MySubstitution[]> {
   const { staffId } = await requireStaff();
-  return getDb()
+  const db = getDb();
+  const holidays = loadHolidays(db);
+  return db
     .select({
       id: substitutions.id,
       date: substitutions.date,
@@ -321,6 +338,7 @@ export async function listMySubstitutions(from: string, to: string): Promise<MyS
     )
     .where(and(eq(substitutions.substituteStaffId, staffId), between(substitutions.date, from, to)))
     .all()
+    .filter((row) => !isHoliday(row.date, holidays))
     .sort(compareLessons)
     .map(({ startTime, endTime, ...row }) => ({
       ...row,

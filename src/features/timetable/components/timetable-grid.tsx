@@ -1,6 +1,12 @@
 "use client";
 
-import { ArrowLeftRightIcon, BanIcon, PlusIcon, type LucideIcon } from "lucide-react";
+import {
+  ArrowLeftRightIcon,
+  BanIcon,
+  CalendarX2Icon,
+  PlusIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { memo, useState, type RefObject } from "react";
 
 import { cn } from "@/lib/utils";
@@ -47,7 +53,7 @@ const ARROWS: Record<string, [row: number, column: number]> = {
 /** Ít lớp thì bản in toàn trường ghi "Toán - Đức" trên một dòng để vừa một trang. */
 const PRINT_INLINE = "print:group-data-inline/grid:inline";
 
-type CellProps = Pick<GridItem, "id" | "label" | "title" | "subtitle" | "color"> & {
+type CellProps = Pick<GridItem, "id" | "label" | "title" | "subtitle" | "color" | "flag"> & {
   position: string;
   dense: boolean;
   lastRow: boolean;
@@ -62,10 +68,10 @@ type CellProps = Pick<GridItem, "id" | "label" | "title" | "subtitle" | "color">
  * chỉ vẽ lại các ô của lớp đó. Sự kiện do lưới xử lý chung.
  */
 const GridCell = memo(function GridCell(props: CellProps) {
-  const { id, label, title, subtitle, color, position, dense, lastRow, state, reason } = props;
+  const { id, label, title, subtitle, color, flag, position, dense, lastRow, state, reason } = props;
   const frame = cn("h-px border-r border-b p-0", lastRow && "border-b-2");
   const box = cn(
-    "block size-full overflow-hidden border-l-4 text-left leading-tight",
+    "relative block size-full overflow-hidden border-l-4 text-left leading-tight",
     "print:min-h-0 print:border-l-2 print:px-0.5 print:py-px print:text-[length:var(--print-size)] print:[&_span]:text-[length:var(--print-size)]",
     dense ? "min-h-10 p-1 whitespace-nowrap" : "min-h-14 px-2 py-1.5",
   );
@@ -85,6 +91,19 @@ const GridCell = memo(function GridCell(props: CellProps) {
       >
         {subtitle}
       </span>
+      {flag ? (
+        <span
+          className={cn(
+            "no-print flex items-center gap-0.5 whitespace-nowrap",
+            state !== "selected" && "text-destructive",
+            // Lưới toàn trường hẹp nên chỉ hiện biểu tượng.
+            dense ? "absolute right-1 bottom-1" : "text-[0.6875rem] font-medium",
+          )}
+        >
+          <CalendarX2Icon aria-hidden className="size-3 shrink-0" />
+          <span className={cn(dense && "sr-only")}>{flag}</span>
+        </span>
+      ) : null}
     </>
   ) : null;
 
@@ -113,7 +132,7 @@ const GridCell = memo(function GridCell(props: CellProps) {
         tabIndex={props.tabbable ? 0 : -1}
         className={cn(
           box,
-          "relative focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid",
+          "focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid",
           "print:bg-transparent print:text-black print:outline-none",
           STATE_STYLE[state],
         )}
@@ -196,6 +215,7 @@ const GridRowView = memo(function GridRowView({
             title={item.title}
             subtitle={item.subtitle}
             color={item.color}
+            flag={item.flag}
             position={`${rowNumber},${column}`}
             dense={dense}
             lastRow={lastRow}

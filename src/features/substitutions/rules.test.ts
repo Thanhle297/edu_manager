@@ -162,6 +162,15 @@ describe("requestProblem", () => {
     expect(requestProblem(data, { date: MONDAY, slotId: 2 })).toContain("không có đơn nghỉ");
     expect(requestProblem(data, { date: MONDAY, slotId: 99 })).toContain("Không tìm thấy");
   });
+  it("từ chối ngày trường nghỉ và nêu tên ngày nghỉ", () => {
+    const holidays = [{ name: "Hội thao", fromDate: MONDAY, toDate: MONDAY }];
+    expect(requestProblem({ ...data, holidays }, { date: MONDAY, slotId: 1 })).toBe(
+      "Ngày 11/01/2027 trường nghỉ (Hội thao) nên không cần dạy thay.",
+    );
+    expect(requestProblem({ ...data, holidays }, { date: NEXT_MONDAY, slotId: 1 })).toContain(
+      "không có đơn nghỉ",
+    );
+  });
 });
 
 describe("buildRows", () => {

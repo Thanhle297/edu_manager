@@ -7,6 +7,8 @@ export interface PublishEffects {
   today: string;
   /** Mỗi phân công còn tiết chưa xếp là một dòng. */
   unplaced: string[];
+  /** Mỗi phân công kết thúc giữa thời gian áp dụng là một dòng. */
+  ending: string[];
   /** Tên các bản đã công bố cùng ngày hiệu lực. */
   replaced: string[];
   movedSubstitutions: number;
@@ -40,6 +42,12 @@ export function publishQuestion(effects: PublishEffects): string {
       "Còn tiết chưa xếp:",
       ...list(unplaced.slice(0, MAX_UNPLACED_LINES)),
       ...(hidden > 0 ? [`và ${hidden} phân công khác.`] : []),
+    ]);
+  }
+  if (effects.ending.length > 0) {
+    paragraphs.push([
+      `${effects.ending.length} phân công kết thúc giữa thời gian áp dụng, cần công bố bản mới khi đó:`,
+      ...list(effects.ending),
     ]);
   }
   if (effects.droppedSubstitutions.length > 0) {

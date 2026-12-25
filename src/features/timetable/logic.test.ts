@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { TimetableSlot } from "@/domain";
+import { listTimetableIssues, type TimetableSlot } from "@/domain";
 import {
   applyChange,
   describeChange,
@@ -11,6 +11,7 @@ import {
   targetReasons,
 } from "./change";
 import { buildGrid, shortStaffNames, weekdaysOf, type SheetData } from "./grid-model";
+import { issueText } from "./issue-text";
 import { publishQuestion, type PublishEffects } from "./publish-question";
 import type { SlotChange } from "./schemas";
 import { isInView, parseView, viewHref } from "./view";
@@ -48,7 +49,13 @@ const data: SheetData = {
     { session: "S", period: 2, startTime: "08:05", endTime: "08:50" },
     { session: "C", period: 1, startTime: "14:00", endTime: "14:45" },
   ],
+  applied: { from: "2027-01-18", to: "2027-05-22" },
 };
+/** Như `data`, với ngày hiệu lực riêng của phân công 1 (Toán 6A). */
+const dated = (dates: { fromDate?: string; toDate?: string }): SheetData => ({
+  ...data,
+  assignments: data.assignments.map((item) => (item.id === 1 ? { ...item, ...dates } : item)),
+});
 
 const content = (slots: readonly TimetableSlot[]) =>
   slots
@@ -207,6 +214,21 @@ describe("lưới", () => {
     expect(applyChange(orphan.slots, { kind: "remove", lesson }, orphan.assignments)).toHaveLength(3);
   });
 
+  it("đánh dấu bằng chữ tiết của phân công chưa hoặc không còn hiệu lực vào ngày áp dụng", () => {
+    const flags = (sheet: SheetData) =>
+      buildGrid(sheet, view, false).groups.flatMap((group) =>
+        group.rows.flatMap((row) => row.items.filter((item) => item.slot).map((item) => item.flag)),
+      );
+    expect(flags(data)).toEqual([null, null, null]);
+    expect(flags(dated({ toDate: "2027-01-18" }))).toEqual([null, null, null]);
+    const ended = dated({ toDate: "2027-01-17" });
+    expect(flags(ended)).toEqual(["Hết hiệu lực", "Hết hiệu lực", null]);
+    expect(flags(dated({ fromDate: "2027-01-19" }))).toEqual(["Chưa hiệu lực", "Chưa hiệu lực", null]);
+    expect(buildGrid(ended, view, false).groups[0].rows[0].items[0].label).toBe(
+      "Thứ Hai, tiết 1 buổi sáng: Toán, Lê Minh Đức, phân công hết hiệu lực",
+    );
+  });
+
   it("lưới toàn trường: mỗi lớp một cột, mỗi tiết trong tuần một dòng", () => {
     const { columns, groups } = buildGrid(data, { ...view, mode: "truong" }, false);
     expect(columns.map((column) => column.header)).toEqual(["6A", "6B"]);
@@ -241,12 +263,34 @@ describe("chế độ xem trên URL", () => {
   });
 });
 
+describe("issueText", () => {
+  const texts = (sheet: SheetData) =>
+    listTimetableIssues(sheet)
+      .filter((issue) => issue.assignmentId === 1)
+      .map((issue) => issueText(issue, sheet));
+
+  it("phân công hết hiệu lực: nêu từng tiết và cách sửa", () => {
+    expect(texts(dated({ toDate: "2027-01-17" }))).toEqual([
+      "Toán lớp 6A (Lê Minh Đức) đang có 2 tiết nhưng phân công đã kết thúc ngày 17/01/2027, trước ngày áp dụng 18/01/2027: Thứ Hai, tiết 1 buổi sáng; Thứ Ba, tiết 1 buổi sáng. Hãy gỡ các tiết này rồi xếp phân công còn hiệu lực vào, hoặc đổi ngày áp dụng của bản.",
+    ]);
+  });
+
+  it("phân công kết thúc giữa chừng: nêu ngày cần bản mới; vấn đề khác giữ nguyên lời", () => {
+    expect(texts(dated({ toDate: "2027-02-28" }))).toEqual([
+      "Toán lớp 6A (Lê Minh Đức) có phân công kết thúc ngày 28/02/2027, trong khi bản này áp dụng đến 22/05/2027, cần bản mới từ ngày 01/03/2027",
+    ]);
+    const [issue] = listTimetableIssues(data);
+    expect(issueText(issue, data)).toBe(issue.message);
+  });
+});
+
 describe("publishQuestion", () => {
   const quiet: PublishEffects = {
     name: "TKB số 2",
     effectiveFrom: "2027-01-18",
     today: "2027-01-13",
     unplaced: [],
+    ending: [],
     replaced: [],
     movedSubstitutions: 0,
     droppedSubstitutions: [],
@@ -285,5 +329,11 @@ describe("publishQuestion", () => {
       expect(text).toContain(part);
     }
     expect(text).not.toContain("Phân công 11");
+  });
+
+  it("phân công kết thúc giữa chừng nêu riêng, không gọi là tiết chưa xếp", () => {
+    const text = publishQuestion({ ...quiet, ending: ["Phân công A"] });
+    expect(text).toContain("1 phân công kết thúc giữa thời gian áp dụng, cần công bố bản mới khi đó:\n- Phân công A");
+    expect(text).not.toContain("Còn tiết chưa xếp");
   });
 });

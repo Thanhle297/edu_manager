@@ -15,8 +15,8 @@ import {
   activeVersion,
   appliedDates,
   compareVietnameseNames,
+  isAssignmentActive,
   remainingPeriods,
-  type DateRange,
   type TimetableAssignment,
   type VersionStatus,
 } from "@/domain";
@@ -28,20 +28,12 @@ type Version = typeof timetableVersions.$inferSelect;
 
 export interface TimetableSheet extends SheetData {
   version: Version;
-  /** Khoảng ngày bản này áp dụng, để các hàm của `@/domain` xét hiệu lực của phân công. */
-  applied: DateRange;
 }
 
 const byName = new Intl.Collator("vi", { numeric: true });
 
-/**
- * Phân công dùng để xếp một bản TKB. Mọi chỗ của trang thời khóa biểu đều đọc qua hàm này. Trả về cả
- * phân công chưa hoặc không còn hiệu lực; các hàm của `@/domain` tự xét theo `applied` của bản.
- */
-function loadAssignments(
-  db: DbExecutor,
-  version: Pick<Version, "semesterId" | "effectiveFrom">,
-): TimetableAssignment[] {
+/** Mọi phân công của học kỳ, kể cả phần chưa hoặc không còn hiệu lực. */
+function loadAssignments(db: DbExecutor, semesterId: number): TimetableAssignment[] {
   return db
     .select({
       id: teachingAssignments.id,
@@ -53,14 +45,39 @@ function loadAssignments(
       toDate: teachingAssignments.toDate,
     })
     .from(teachingAssignments)
-    .where(eq(teachingAssignments.semesterId, version.semesterId))
+    .where(eq(teachingAssignments.semesterId, semesterId))
     .orderBy(asc(teachingAssignments.subjectId), asc(teachingAssignments.id))
     .all();
 }
 
-function loadSheet(db: DbExecutor, version: Version): TimetableSheet {
-  const assignments = loadAssignments(db, version);
+/**
+ * Dữ liệu một bản TKB. Phân công gồm: còn hiệu lực vào ngày áp dụng; đang có tiết trong bản, để thấy mà
+ * gỡ ra khi đã hết hiệu lực; và `assignmentIds` là các phân công sắp xếp vào, để nêu đúng lý do khi không
+ * xếp được.
+ */
+function loadSheet(
+  db: DbExecutor,
+  version: Version,
+  assignmentIds: readonly number[] = [],
+): TimetableSheet {
   const semester = db.select().from(semesters).where(eq(semesters.id, version.semesterId)).get()!;
+  const slots = db
+    .select({
+      id: timetableSlots.id,
+      weekday: timetableSlots.weekday,
+      session: timetableSlots.session,
+      period: timetableSlots.period,
+      assignmentId: timetableSlots.assignmentId,
+      classId: timetableSlots.classId,
+      staffId: timetableSlots.staffId,
+    })
+    .from(timetableSlots)
+    .where(eq(timetableSlots.versionId, version.id))
+    .all();
+  const kept = new Set([...assignmentIds, ...slots.map((slot) => slot.assignmentId)]);
+  const assignments = loadAssignments(db, version.semesterId).filter(
+    (item) => kept.has(item.id) || isAssignmentActive(item, version.effectiveFrom),
+  );
   const staffIds = [...new Set(assignments.map((item) => item.staffId))];
   const versions = db
     .select()
@@ -71,19 +88,7 @@ function loadSheet(db: DbExecutor, version: Version): TimetableSheet {
     version,
     applied: appliedDates(version, versions, semester),
     assignments,
-    slots: db
-      .select({
-        id: timetableSlots.id,
-        weekday: timetableSlots.weekday,
-        session: timetableSlots.session,
-        period: timetableSlots.period,
-        assignmentId: timetableSlots.assignmentId,
-        classId: timetableSlots.classId,
-        staffId: timetableSlots.staffId,
-      })
-      .from(timetableSlots)
-      .where(eq(timetableSlots.versionId, version.id))
-      .all(),
+    slots,
     classes: db
       .select({ id: classes.id, name: classes.name, grade: classes.grade })
       .from(classes)
@@ -150,6 +155,7 @@ export interface VersionRow {
   /** Đã công bố nhưng có bản công bố khác cùng ngày hiệu lực thay thế. */
   replaced: boolean;
   placed: number;
+  /** Số tiết chưa xếp, chỉ tính phân công còn hiệu lực vào ngày áp dụng. */
   missing: number;
 }
 
@@ -169,23 +175,25 @@ export async function listVersions(semesterId: number): Promise<VersionRow[]> {
     .innerJoin(timetableVersions, eq(timetableVersions.id, timetableSlots.versionId))
     .where(eq(timetableVersions.semesterId, semesterId))
     .all();
-  const active = activeVersion(versions, today(), db.select().from(semesters).all());
-  const published = versions.filter((version) => version.status === "published");
+  const assignments = loadAssignments(db, semesterId);
+  const semesterRows = db.select().from(semesters).all();
+  const ownSemester = semesterRows.filter((semester) => semester.id === semesterId);
+  const active = activeVersion(versions, today(), semesterRows);
 
   return versions.map((version) => {
     const own = slots.filter((slot) => slot.versionId === version.id);
-    const remaining = remainingPeriods(loadAssignments(db, version), own);
+    const remaining = remainingPeriods(
+      assignments.filter((item) => isAssignmentActive(item, version.effectiveFrom)),
+      own,
+    );
+    const applied = activeVersion(versions, version.effectiveFrom, ownSemester);
     return {
       id: version.id,
       name: version.name,
       effectiveFrom: version.effectiveFrom,
       status: version.status,
       active: version.id === active?.id,
-      replaced:
-        version.status === "published" &&
-        published.some(
-          (other) => other.effectiveFrom === version.effectiveFrom && other.id > version.id,
-        ),
+      replaced: version.status === "published" && applied !== null && applied.id !== version.id,
       placed: own.length,
       missing: remaining.reduce((total, row) => total + row.remainingPeriods, 0),
     };

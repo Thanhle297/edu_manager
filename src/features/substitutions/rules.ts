@@ -6,6 +6,7 @@ import {
   compareCells,
   compareVietnameseNames,
   formatDate,
+  holidayOn,
   isDateInRange,
   leaveCovers,
   nameLookup,
@@ -30,7 +31,10 @@ export interface SubstitutionRecord extends Substitution {
   note: string | null;
 }
 
-/** Như `SubstitutionContext`, thêm các cột cần để hiển thị. */
+/**
+ * Như `SubstitutionContext`, thêm các cột cần để hiển thị. Lượt dạy thay và ca trực rơi vào ngày nghỉ của
+ * trường không có ở đây: chúng vẫn nằm trong cơ sở dữ liệu nhưng không tính, bỏ ngày nghỉ thì tính lại.
+ */
 export interface BoardContext extends SubstitutionContext {
   staff: readonly (SubstituteStaff & { code: string })[];
   substitutions: readonly SubstitutionRecord[];
@@ -231,14 +235,25 @@ export function rankSubstitutes(
   }));
 }
 
+/** Lý do không phân công dạy thay được khi hôm đó trường nghỉ; `null` là ngày thường. */
+export function holidayProblem(
+  { holidays }: Pick<BoardContext, "holidays">,
+  date: string,
+): string | null {
+  const holiday = holidayOn(date, holidays);
+  return holiday && `Ngày ${formatDate(date)} trường nghỉ (${holiday.name}) nên không cần dạy thay.`;
+}
+
 /**
- * Lý do không phân công dạy thay cho tiết này được, bất kể chọn ai. `canSubstitute` không xét hai
- * điều đầu; việc tiết có thuộc bản TKB áp dụng hay không thì `canSubstitute` đã xét.
+ * Lý do không phân công dạy thay cho tiết này được, bất kể chọn ai. Việc tiết có thuộc bản TKB áp dụng
+ * hay không thì `canSubstitute` đã xét.
  */
 export function requestProblem(
   context: BoardContext,
   { date, slotId }: SubstitutionRequest,
 ): string | null {
+  const holiday = holidayProblem(context, date);
+  if (holiday) return holiday;
   const slot = context.slots.find((item) => item.id === slotId);
   if (!slot) return "Không tìm thấy tiết cần dạy thay.";
   const weekday = weekdayOf(date);

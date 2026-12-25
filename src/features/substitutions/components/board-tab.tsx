@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
+import { CalendarOffIcon, CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -18,7 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useHydrated } from "@/components/use-hydrated";
-import { addDays, formatDate, periodLabel } from "@/domain";
+import { addDays, eachDate, formatDate, periodLabel } from "@/domain";
 import { cn } from "@/lib/utils";
 
 import type { DutyOnLeave, SubstitutionBoard } from "../queries";
@@ -29,14 +29,23 @@ import { SectionHeader } from "./section-header";
 
 export type BoardMode = "ngay" | "tuan";
 
+/** Vạch đậm phân cách hai ngày. */
+const NEW_DAY = "border-t-2 border-t-foreground/30";
+
 export function BoardTab({ board, mode }: { board: SubstitutionBoard; mode: BoardMode }) {
-  const { from, to, today, rows, duties } = board;
+  const { from, to, today, holidays, rows, duties } = board;
   const hydrated = useHydrated();
   const [openKey, setOpenKey] = useState<string | null>(null);
   // Lấy từ dữ liệu mới nhất: sau khi bị từ chối vì lệch, hộp thoại thấy ngay lượt của người khác.
   const openRow = rows.find((row) => row.key === openKey);
   const step = mode === "ngay" ? 1 : 7;
   const unit = mode === "ngay" ? "Ngày" : "Tuần";
+  // Ngày trường nghỉ không có tiết nào, nên mỗi ngày một dòng nêu tên ngày nghỉ, xen theo thứ tự ngày.
+  const lines: { date: string; holiday?: string; row?: SubstitutionRow }[] = [
+    ...holidays.map(({ date, name }) => ({ date, holiday: name })),
+    ...rows.map((row) => ({ date: row.date, row })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const allHolidays = holidays.length === eachDate(from, to).length;
   const countOf = (status: SubstitutionRow["status"]) =>
     rows.filter((row) => row.status === status).length;
 
@@ -109,24 +118,39 @@ export function BoardTab({ board, mode }: { board: SubstitutionBoard; mode: Boar
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.length === 0 ? (
+            {lines.map(({ date, holiday, row }, index) => {
+              const newDay = index > 0 && lines[index - 1].date !== date;
+              return row ? (
+                <LessonLine
+                  key={row.key}
+                  row={row}
+                  today={today}
+                  newDay={newDay}
+                  disabled={!hydrated}
+                  onOpen={() => setOpenKey(row.key)}
+                />
+              ) : (
+                <TableRow
+                  key={date}
+                  className={cn("bg-muted hover:bg-muted", newDay && NEW_DAY)}
+                >
+                  <TableCell>{dayTitle(date)}</TableCell>
+                  <TableCell colSpan={7} className="font-medium whitespace-normal">
+                    <span className="flex items-center gap-1">
+                      <CalendarOffIcon aria-hidden className="size-4 shrink-0" />
+                      Trường nghỉ: {holiday}
+                    </span>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+            {rows.length === 0 && !allHolidays ? (
               <TableRow>
                 <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
                   Không có tiết nào vắng giáo viên.
                 </TableCell>
               </TableRow>
-            ) : (
-              rows.map((row, index) => (
-                <LessonLine
-                  key={row.key}
-                  row={row}
-                  today={today}
-                  newDay={index > 0 && rows[index - 1].date !== row.date}
-                  disabled={!hydrated}
-                  onOpen={() => setOpenKey(row.key)}
-                />
-              ))
-            )}
+            ) : null}
           </TableBody>
           {countOf("review") > 0 ? (
             // Đặt ở chân bảng để trình duyệt in lại ở cuối mỗi trang giấy; không để chú thích rơi
@@ -174,7 +198,7 @@ function LessonLine({
       aria-label={title}
       data-status={row.status}
       className={cn(
-        newDay && "border-t-2 border-t-foreground/30",
+        newDay && NEW_DAY,
         row.status === "uncovered" && "bg-amber-100 hover:bg-amber-100",
         row.status === "review" && "bg-red-50 hover:bg-red-50 print:bg-transparent",
       )}

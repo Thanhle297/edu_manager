@@ -3,21 +3,21 @@
 Trạng thái: ĐÃ DUYỆT (25/12/2026)
 
 ## Tiến độ (cập nhật 25/12/2026)
-Đã xong, đã review và commit: T1, T2, T3, T4, T5, T7, T8, T9, T10, T14. Còn lại: T15, T16, T6, T11, T12, T13 (theo thứ tự này).
+Đã xong, đã review và commit: T1, T2, T3, T4, T5, T7, T8, T9, T10, T14, T16. Còn lại: T15, T6, T11, T12, T13 (theo thứ tự này).
 
 **Chủ dự án đã quyết (25/12/2026):** thêm ngày bắt đầu/kết thúc cho phân công và thêm danh mục ngày nghỉ của trường. Chi tiết ở T14, T15, T16, T6. Phần chi tiết này đã duyệt 25/12/2026.
 
 **T7 còn các điểm sửa thêm sau review (không chặn):**
 1. Chặn công bố khi làm mất lượt dạy thay đã diễn ra: chuyển `hasEnded` từ `features/substitutions/rules.ts` sang `@/domain`, ném `ActionError`, gợi ý ngày hiệu lực sớm nhất dùng được. Hiện mới chỉ hỏi lại.
 2. Tiêu điểm rơi về body sau "Bỏ chọn", công bố, thu hồi, xóa bản nháp.
-3. `timetable/queries.ts`: đọc phân công một lần cho cả học kỳ; dùng `activeVersion` thay vì viết lại quy tắc cùng ngày. (Làm luôn trong T16 vì sửa đúng hàm đó.)
+3. (Đã xong ở T16.)
 4. `publish-question.ts`: dấu nhận biết câu hỏi phải đổi khi phần danh sách bị ẩn đổi; nêu thêm tiết mới rơi vào ngày GV nghỉ mà chưa có người dạy thay.
 5. Tách phần công bố khỏi `timetable/actions.ts`.
 
 **Ghi chú cho task sau:**
 - T15: xác nhận lượt trực và lưu điểm danh vào ngày nghỉ chưa bị chặn ở máy chủ. `e2e/boarding-students.spec.ts:249` hay quá giờ khi máy tải nặng (lần đầu biên dịch trang), cần chờ lâu hơn ở đúng bước đó.
-- T16: cảnh báo `assignment_ending` không được nằm dưới "Còn tiết chưa xếp"; `listVersions.missing` và khay tiết còn lại phải bỏ phân công hết hiệu lực; `TimetableData.applied` chuyển thành bắt buộc; lượt dạy thay vào ngày nghỉ phải bị từ chối với lý do đúng.
-- T6: chỉ mục duy nhất chỉ chặn trùng ngày bắt đầu, nên nơi ghi phải gọi `assignmentsOverlap` cho các dòng cùng 4 khóa. Truyền mọi phân công của học kỳ vào `computeWorkload`, không lọc trước.
+- Dạy thay (hiếm, chưa làm): khai ngày nghỉ đè lên lượt dạy thay, xóa đơn nghỉ, rồi bỏ ngày nghỉ khi ngày đó đã qua thì lượt ấy vẫn vào tổng tháng, kèm nhãn "cần xem lại". Nên nhắc lúc xóa đơn nghỉ.
+- T6: chỉ mục duy nhất chỉ chặn trùng ngày bắt đầu, nên nơi ghi phải gọi `assignmentsOverlap` cho các dòng cùng 4 khóa. Đổi GV hai lần cùng ngày D: lần sau phải sửa tiếp vào bản nháp đang có của ngày D, vì hai bản nháp riêng thì bản nào cũng còn tiết của phân công đã đóng. Truyền mọi phân công của học kỳ vào `computeWorkload`, không lọc trước.
 - T11: dùng `getMealReport`, `getMonthlySummary` và `tally`, `getSubstitutionBoard`, `getTimetable` + `buildGrid`, `getPayReport`; không tính lại.
 - T12: "tiết chưa có người dạy thay" là `status !== "covered"`; `listMySubstitutions` cho trang GV; lịch GV cần query riêng với `requireStaff` và `activeVersion`.
 - T13: README phải dặn proxy ngược ghi đè `X-Forwarded-For`, đặt `NODE_ENV`, `DATABASE_PATH`, `BETTER_AUTH_URL`, không chạy `db:seed` trên máy chủ; thử nhập một file Excel thật của trường.
@@ -189,12 +189,12 @@ Trang đặt `<ExportButton href="...">` (tạo ở T1). Route do T11 viết:
 ## Task T6: Phân công giảng dạy
 - Mục tiêu: `/phan-cong` gồm:
   - Lưới lớp x môn tại một ngày chọn được: mỗi ô một hoặc nhiều GV kèm số tiết, lọc GV theo chuyên môn, tô màu ô thiếu/thừa tiết, dấu cho ô sắp đổi GV. Danh sách lớp/môn thiếu hoặc thừa ở bất kỳ thời điểm nào của học kỳ.
-  - "Đổi giáo viên từ ngày": đóng phân công cũ, mở phân công mới; nếu TKB đã công bố có tiết bị ảnh hưởng thì hỏi lại kèm số tiết rồi tạo bản nháp TKB (hàm ở T16), không tự công bố.
+  - "Đổi giáo viên từ ngày", cho một phân công hoặc nhiều phân công của cùng một GV trong một lần: đóng phân công cũ, mở phân công mới; nếu TKB đã công bố có tiết bị ảnh hưởng thì hỏi lại kèm số tiết rồi tạo bản nháp TKB (hàm ở T16), không tự công bố.
   - Sửa thẳng GV hoặc số tiết là sửa nhầm lẫn cho cả thời gian phân công: đã có trong TKB thì nêu số tiết bị ảnh hưởng và hỏi lại; đã có dạy thay thì từ chối và gợi ý "Đổi giáo viên từ ngày".
   - Xóa: tiết chỉ nằm trong bản nháp thì hỏi lại rồi gỡ; nằm trong bản đã công bố thì từ chối, gợi ý đặt ngày kết thúc.
   - Tab "Theo giáo viên": tổng tiết, giảm trừ, thừa/thiếu mỗi tuần tại ngày chọn và cả học kỳ.
   - Chép phân công từ học kỳ 1 sang học kỳ 2 cùng năm học: lấy phân công còn hiệu lực ngày cuối học kỳ nguồn, bỏ qua ô đã có; môn chỉ có một GV thì lấy số tiết theo chương trình của học kỳ mới.
-- File được phép sửa: `src/features/assignments/**`, `src/app/(admin)/phan-cong/**`, `e2e/assignments.spec.ts`.
+- File được phép sửa: `src/features/assignments/**`, `src/app/(admin)/phan-cong/**`, `e2e/assignments.spec.ts`, `src/features/timetable/replacement.ts` và test của nó (chỉ để sửa tiếp vào bản nháp đang có).
 - Tiêu chí hoàn thành: `PORT=3106 npx playwright test e2e/assignments.spec.ts` -> đạt (tổng tiết và thừa/thiếu đúng số; GV 24 tiết vẫn lưu được và hiện "vượt 4 tiết"; đổi GV từ ngày D thì trước D tính cho GV cũ, từ D tính cho GV mới, và có bản nháp TKB để công bố).
 - Phụ thuộc: T14, T16.
 

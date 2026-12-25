@@ -15,6 +15,7 @@ const REASON = "Khám bệnh riêng tư";
 const DUC = "Lê Minh Đức";
 const HA = "Phạm Thu Hà";
 const LESSON = "Thứ Năm 14/01/2027, tiết 2 buổi sáng, lớp 7A";
+const HOLIDAY = "Hội khỏe Phù Đổng";
 
 function query<T>(sql: string, ...params: unknown[]): T[] {
   const db = new Database(process.env.DATABASE_PATH!);
@@ -132,6 +133,7 @@ test.beforeEach(async ({ page }) => {
   query("DELETE FROM substitutions");
   query("DELETE FROM leaves");
   query("UPDATE staff SET active = 1");
+  query("DELETE FROM school_holidays WHERE name = ?", HOLIDAY);
   await loginAs(page, "admin");
 });
 
@@ -322,6 +324,88 @@ test("gọi thẳng action: mọi trường hợp không hợp lệ đều bị 
   await expect(
     dialog.locator(`li[data-staff-id="${staffId(duty.code)}"]`),
   ).toContainText("trùng giờ tiết này");
+});
+
+test("ngày trường nghỉ: nêu tên thay cho tiết, không phân được, lượt đã ghi giữ nguyên nhưng không tính", async ({
+  page,
+}) => {
+  addLeave("GV03", THU, FRI);
+  addSubstitution(THU, slotOf("GV03", 5, "S", 2), "GV04");
+  // Người dạy thay cũng nghỉ nên lượt này vốn cần xem lại.
+  addSubstitution(THU, slotOf("GV03", 5, "S", 3), "GV15");
+  addLeave("GV15", THU, THU, "S");
+  await page.goto(BOARD);
+  const summary = page.getByTestId("tom-tat");
+  await expect(summary).toContainText("1 tiết cần xem lại");
+  const before = await summary.textContent();
+  const records = assigned();
+
+  const addHoliday = () =>
+    query(
+      "INSERT INTO school_holidays (school_year_id, name, from_date, to_date) SELECT id, ?, ?, ? FROM school_years",
+      HOLIDAY,
+      THU,
+      THU,
+    );
+  addHoliday();
+  await page.goto(BOARD);
+  const closed = page.getByRole("row", { name: `Thứ Năm 14/01/2027 Trường nghỉ: ${HOLIDAY}` });
+  await expect(closed).toBeVisible();
+  await expect(page.getByRole("row", { name: /^Thứ Năm/ })).toHaveCount(1);
+  await expect(summary).toHaveText("4 tiết cần dạy thay: 0 tiết đã có người, 4 tiết chưa có người.");
+  await page.screenshot({ path: test.info().outputPath("tuan-co-ngay-nghi.png"), fullPage: true });
+  await page.emulateMedia({ media: "print" });
+  await expect(closed).toBeVisible();
+  await page.pdf({ path: test.info().outputPath("tuan-co-ngay-nghi.pdf"), preferCSSPageSize: true });
+  await page.emulateMedia({ media: "screen" });
+  await page.goto(`/day-thay?ngay=${THU}`);
+  await expect(closed).toBeVisible();
+  await expect(page.getByText("Không có tiết nào vắng giáo viên.")).toHaveCount(0);
+
+  // Gán cho tiết chưa có người, đổi người hoặc sửa ghi chú của lượt đã ghi đều bị từ chối.
+  const reason = `Ngày 14/01/2027 trường nghỉ (${HOLIDAY})`;
+  const [{ id }] = query<{ id: number }>(
+    "SELECT id FROM substitutions WHERE substitute_staff_id = ?",
+    staffId("GV04"),
+  );
+  const seen = { id, staffId: staffId("GV04"), note: null };
+  for (const body of [
+    { slotId: slotOf("GV03", 5, "S", 4).id, staffId: staffId("GV14"), note: null, expected: null },
+    { slotId: slotOf("GV03", 5, "S", 2).id, staffId: staffId("GV14"), note: null, expected: seen },
+    { slotId: slotOf("GV03", 5, "S", 2).id, staffId: staffId("GV04"), note: "Đổi", expected: seen },
+  ]) {
+    expect(await replay(page, assignRequest, { date: THU, ...body })).toContain(reason);
+  }
+  expect(assigned()).toEqual(records);
+
+  // Đơn nghỉ và tổng tháng không đếm ngày nghỉ.
+  await page.goto("/day-thay");
+  await expect(page.getByRole("row", { name: new RegExp(DUC) })).toContainText("4 tiết, ");
+  const dialog = await openLeaveForm(page);
+  await choose(page, "Người nghỉ", /Nguyễn Thị Hồng Nhung/);
+  await dialog.getByLabel("Từ ngày").fill(THU);
+  await expect(dialog.getByRole("status")).toContainText("Ảnh hưởng 0 tiết dạy và 0 ca trực");
+  await page.goto("/day-thay?tab=tong-hop");
+  await expect(page.getByRole("row", { name: new RegExp(`^${DUC}`) }).getByRole("cell")).toHaveText([
+    `${DUC} (GV03)`,
+    ...["0", "0", "0", "0", "4", "4"],
+  ]);
+  await expect(page.getByRole("row", { name: new RegExp(`^${HA}`) })).toHaveCount(0);
+
+  // Bỏ ngày nghỉ thì mọi thứ trở lại như cũ.
+  query("DELETE FROM school_holidays WHERE name = ?", HOLIDAY);
+  await page.goto(BOARD);
+  await expect(summary).toHaveText(before!);
+  await expect(line(page, LESSON)).toContainText(HA);
+
+  // Xóa đơn nghỉ khi lượt dạy thay rơi vào ngày nghỉ: không hỏi và không xóa lượt đó.
+  addHoliday();
+  await page.goto("/day-thay");
+  await page.getByRole("button", { name: new RegExp(`^Xóa đơn nghỉ của ${DUC}`) }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xóa" }).click();
+  await expect(page.getByText("Đã xóa đơn nghỉ.")).toBeVisible();
+  expect(leaveRows()).toEqual([`GV15 ${THU} ${THU} S`]);
+  expect(assigned()).toEqual(records);
 });
 
 test("người đang dạy thay xin nghỉ: cảnh báo, hỏi lại, rồi nêu lượt cần đổi người", async ({

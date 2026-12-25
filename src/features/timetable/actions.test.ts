@@ -5,6 +5,7 @@ import type { Db } from "@/db/client";
 import {
   boardingDuties,
   boardingShifts,
+  schoolHolidays,
   semesters,
   substitutions,
   teachingAssignments,
@@ -12,7 +13,7 @@ import {
   timetableVersions,
 } from "@/db/schema";
 import { createTestDb, type TestDb } from "@/db/test-db";
-import { cellKey, type TimetableCell } from "@/domain";
+import { cellKey, cellLabel, type TimetableCell } from "@/domain";
 import { ForbiddenError, requireAdmin } from "@/server/authz";
 import * as actions from "./actions";
 import { draftDigest, lessonOf } from "./change";
@@ -352,6 +353,54 @@ describe("công bố", () => {
     expect(versionRow(draft)?.status).toBe("draft");
   });
 
+  it("còn tiết của phân công hết hiệu lực thì không công bố được, gỡ ra thì được", async () => {
+    const { assignmentId } = slotsOf(draft)[0];
+    const lessons = slotsOf(draft)
+      .filter((slot) => slot.assignmentId === assignmentId)
+      .map(lessonOf);
+    const missing = async () =>
+      (await listVersions(versionRow(draft)!.semesterId)).find((row) => row.id === draft)?.missing;
+    const setDates = (toDate: string | null) =>
+      db
+        .update(teachingAssignments)
+        .set({ toDate })
+        .where(eq(teachingAssignments.id, assignmentId))
+        .run();
+
+    // Bản đang công bố áp dụng từ 11/01 nên phân công này kết thúc giữa chừng; bản nháp thì từ 18/01.
+    setDates("2027-01-17");
+    const answer = await ask(draft);
+    expect(answer).toMatch(/^TỪ CHỐI/);
+    expect(answer).toContain("phân công đã kết thúc ngày 17/01/2027, trước ngày áp dụng 18/01/2027");
+    for (const { cell } of lessons) expect(answer).toContain(cellLabel(cell));
+    expect(answer).toContain("Hãy gỡ các tiết này");
+    expect(versionRow(draft)?.status).toBe("draft");
+
+    for (const lesson of lessons) {
+      expect(await change({ kind: "remove", lesson })).toMatchObject({ ok: true });
+    }
+    // Không còn tiết nên phân công rời khỏi bản; xếp lại (kể cả do hoàn tác) vẫn nêu đúng lý do.
+    expect((await getTimetable(draft))!.assignments.some((item) => item.id === assignmentId)).toBe(false);
+    expect(await change({ kind: "place", lesson: lessons[0] })).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("phân công đã kết thúc ngày 17/01/2027"),
+    });
+    expect(await missing()).toBe(0);
+    expect(await ask(draft)).not.toContain("chưa xếp");
+
+    // Có hiệu lực trở lại nhưng kết thúc giữa chừng: tính là chưa xếp cho tới khi xếp đủ, rồi cảnh báo riêng.
+    setDates("2027-02-28");
+    expect(await missing()).toBe(lessons.length);
+    for (const lesson of lessons) {
+      expect(await change({ kind: "place", lesson })).toMatchObject({ ok: true });
+    }
+    const question = await ask(draft);
+    expect(question).toContain("1 phân công kết thúc giữa thời gian áp dụng");
+    expect(question).toContain("cần bản mới từ ngày 01/03/2027");
+    expect(question).not.toContain("chưa xếp");
+    await publish(draft);
+  });
+
   it("trùng ngày hiệu lực: bản mới luôn thay bản cũ, kể cả khi tạo trước", async () => {
     const later = await duplicate("Tạo sau", "2027-01-18");
     expect(await publish(later)).toBe(later);
@@ -488,6 +537,15 @@ describe("công bố", () => {
     expect(question).toContain("ca trực bán trú bị trùng giờ dạy");
     expect(question).toContain("- 18/01/2027:");
     expect(question).toContain("Người dạy thay bị trùng tiết của chính mình");
+
+    // Hôm đó trường nghỉ thì không ai dạy hay trực: lượt dạy thay vẫn được chuyển, không báo trùng.
+    const { schoolYearId } = db.select().from(semesters).get()!;
+    const day = { fromDate: "2027-01-18", toDate: "2027-01-18" };
+    db.insert(schoolHolidays).values({ schoolYearId, name: "Hội thao", ...day }).run();
+    const onHoliday = await ask(draft);
+    expect(onHoliday).toContain("1 lượt dạy thay được giữ");
+    expect(onHoliday).not.toContain("ca trực bán trú bị trùng giờ dạy");
+    expect(onHoliday).not.toContain("Người dạy thay bị trùng tiết");
     await publish(draft);
     expect(
       db
