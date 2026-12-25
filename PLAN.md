@@ -3,12 +3,14 @@
 Trạng thái: ĐÃ DUYỆT (25/12/2026)
 
 ## Tiến độ (cập nhật 25/12/2026)
-Đã xong, đã review và commit: T1, T2, T3, T4, T5, T7, T8, T9, T10, T14, T15, T16, T6, T12, T11. Còn lại: T17, rồi T13. Chủ dự án đã yêu cầu làm hết phần còn lại và chụp giao diện mọi trang.
+Đã xong, đã review và commit: T1, T2, T3, T4, T5, T7, T8, T9, T10, T14, T15, T16, T6, T12, T11, T17, T13. Không còn task nào.
 
 **Chủ dự án đã quyết (25/12/2026):** thêm ngày bắt đầu/kết thúc cho phân công và thêm danh mục ngày nghỉ của trường. Chi tiết ở T14, T15, T16, T6. Phần chi tiết này đã duyệt 25/12/2026.
 
-**Ghi chú cho task sau:**
-- T13: README phải dặn proxy ngược ghi đè `X-Forwarded-For`, đặt `NODE_ENV`, `DATABASE_PATH`, `BETTER_AUTH_URL`, không chạy `db:seed` trên máy chủ; thử nhập một file Excel thật của trường.
+**Còn biết mà chưa làm:**
+- Khai ngày nghỉ đè lên lượt dạy thay, xóa đơn nghỉ, rồi bỏ ngày nghỉ khi ngày đó đã qua: lượt ấy vẫn vào cột đã dạy, vì cơ sở dữ liệu không lưu thời điểm xóa đơn. Hệ thống có nhắc khi xóa đơn; muốn tính đúng phải thêm cột.
+- README: các bước systemd, Caddy, NodeSource, chép USB và cập nhật phiên bản chưa chạy thử trên máy chủ thật.
+- Chưa thử nhập file Excel học sinh thật của trường; chưa xem bố cục file xuất ra bằng Excel.
 
 ## Mục tiêu chung
 Trang web online cho một trường THCS. Ban giám hiệu (BGH, vai trò `admin`) quản lý phân công, thời khóa biểu, dạy thay, trực bán trú, học sinh bán trú. Giáo viên (vai trò `teacher`) đăng nhập xem lịch của mình.
@@ -50,6 +52,7 @@ Thu tiền ăn, xếp TKB tự động, tài khoản phụ huynh, gửi tin nh�
 - Phân lớp:
   - `src/domain/`: hàm thuần, không import Next, React, Drizzle, `@/db`, `@/server`, không gọi `new Date()` không tham số.
   - `src/db/`: kết nối, schema. `src/server/`: Better Auth, kiểm tra quyền. Chỉ `src/server/`, `queries.ts`, `actions.ts` và script được import `@/db`.
+  - Hàm dùng chung giữa các action, nhận `tx` (ví dụ `timetable/replacement.ts`, `timetable/version-access.ts`), được import `@/db`, có `server-only`; `src/server/authz-coverage.test.ts` giữ danh sách ngoại lệ.
   - `src/features/<tên>/`: `queries.ts` (đọc), `actions.ts` (Server Action: kiểm tra quyền, validate Zod, gọi domain, ghi DB), `components/`.
   - `src/app/`: trang mỏng, chỉ ghép feature.
 - Bảo mật: SQLite không tự phân quyền, nên MỌI hàm export trong `queries.ts`, `actions.ts` và mọi route phải gọi `requireAdmin()` hoặc `requireStaff()` ở dòng đầu; kiểm tra ở `proxy.ts` hay layout không tính là đủ. Truy vấn cho GV luôn lọc theo `staff_id` lấy từ phiên, không nhận từ client. `src/db/client.ts` và `src/server/**` có `import 'server-only'` (Vitest alias sang file rỗng, script `tsx` chạy với `--conditions=react-server`).
