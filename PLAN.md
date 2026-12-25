@@ -3,19 +3,11 @@
 Trạng thái: ĐÃ DUYỆT (25/12/2026)
 
 ## Tiến độ (cập nhật 25/12/2026)
-Đã xong, đã review và commit: T1, T2, T3, T4, T5, T7, T8, T9, T10, T14, T15, T16, T6. Còn lại: T11, T12 (song song), rồi T13.
+Đã xong, đã review và commit: T1, T2, T3, T4, T5, T7, T8, T9, T10, T14, T15, T16, T6. Còn lại: T11, T12, T17 (song song), rồi T13. Chủ dự án đã yêu cầu làm hết phần còn lại và chụp giao diện mọi trang.
 
 **Chủ dự án đã quyết (25/12/2026):** thêm ngày bắt đầu/kết thúc cho phân công và thêm danh mục ngày nghỉ của trường. Chi tiết ở T14, T15, T16, T6. Phần chi tiết này đã duyệt 25/12/2026.
 
-**T7 còn các điểm sửa thêm sau review (không chặn):**
-1. Chặn công bố khi làm mất lượt dạy thay đã diễn ra: chuyển `hasEnded` từ `features/substitutions/rules.ts` sang `@/domain`, ném `ActionError`, gợi ý ngày hiệu lực sớm nhất dùng được. Hiện mới chỉ hỏi lại.
-2. Tiêu điểm rơi về body sau "Bỏ chọn", công bố, thu hồi, xóa bản nháp.
-3. (Đã xong ở T16.)
-4. `publish-question.ts`: dấu nhận biết câu hỏi phải đổi khi phần danh sách bị ẩn đổi; nêu thêm tiết mới rơi vào ngày GV nghỉ mà chưa có người dạy thay.
-5. Tách phần công bố khỏi `timetable/actions.ts`.
-
 **Ghi chú cho task sau:**
-- Dạy thay (hiếm, chưa làm): khai ngày nghỉ đè lên lượt dạy thay, xóa đơn nghỉ, rồi bỏ ngày nghỉ khi ngày đó đã qua thì lượt ấy vẫn vào tổng tháng, kèm nhãn "cần xem lại". Nên nhắc lúc xóa đơn nghỉ.
 - T11, T12: phân công, khối lượng GV, độ phủ chương trình lấy từ `getAssignmentBoard(semester, date)` ở `@/features/assignments/queries`.
 - T11: dùng `getMealReport`, `getMonthlySummary` và `tally`, `getSubstitutionBoard`, `getTimetable` + `buildGrid`, `getPayReport`; không tính lại.
 - T12: "tiết chưa có người dạy thay" là `status !== "covered"`; `listMySubstitutions` cho trang GV; lịch GV cần query riêng với `requireStaff` và `activeVersion`.
@@ -223,7 +215,7 @@ Trang đặt `<ExportButton href="...">` (tạo ở T1). Route do T11 viết:
 
 ## Task T11: Xuất Excel
 - Mục tiêu: các route ở "Hợp đồng xuất Excel", có kiểm tra quyền admin, tiêu đề trường/học kỳ, kẻ bảng, khổ in A4 ngang, tên file không dấu. Chuỗi bắt đầu bằng `=`, `+`, `-`, `@` phải ghi dạng văn bản, không thành công thức.
-- File được phép sửa: `src/app/api/export/**`, `src/features/export/**`.
+- File được phép sửa: `src/app/api/export/**`, `src/features/export/**`, `e2e/export.spec.ts`.
 - Tiêu chí hoàn thành: `npx vitest run src/features/export` -> đạt (đọc lại file bằng ExcelJS, đối chiếu ô và tổng); gọi route bằng tài khoản GV -> 403.
 - Phụ thuộc: T6, T7, T8, T9, T10.
 
@@ -232,6 +224,18 @@ Trang đặt `<ExportButton href="...">` (tạo ở T1). Route do T11 viết:
 - File được phép sửa: `src/features/my-schedule/**`, `src/features/dashboard/**`, `src/app/(teacher)/lich-cua-toi/**`, `src/app/(admin)/tong-quan/**`, `e2e/overview.spec.ts`.
 - Tiêu chí hoàn thành: `PORT=3112 npx playwright test e2e/overview.spec.ts` -> đạt, có trường hợp khung 375px không cuộn ngang.
 - Phụ thuộc: T7, T8, T9, T10. Song song với T11.
+
+## Task T17: Các điểm còn treo của thời khóa biểu, dạy thay, phân công
+- Mục tiêu:
+  1. Chặn công bố khi làm mất lượt dạy thay đã diễn ra: chuyển `hasEnded` từ `features/substitutions/rules.ts` sang `@/domain`, ném `ActionError` nêu các lượt đó và ngày hiệu lực sớm nhất dùng được. Lượt chưa diễn ra vẫn hỏi lại như cũ.
+  2. Tiêu điểm không rơi về body sau "Bỏ chọn", công bố, thu hồi, xóa bản nháp.
+  3. Câu hỏi công bố: phần danh sách bị ẩn đổi thì phải hỏi lại; nêu thêm tiết mới rơi vào ngày GV nghỉ mà chưa có người dạy thay.
+  4. Tách phần công bố khỏi `timetable/actions.ts`.
+  5. Xóa hoặc sửa đơn nghỉ mà có lượt dạy thay đang nằm trong ngày nghỉ của trường thì nêu số lượt đó trong câu hỏi lại; lượt không còn đơn nghỉ không được vào cột đã dạy khi ngày nghỉ được bỏ sau đó.
+  6. "Đổi giáo viên từ ngày" giao được cho GV đang dạy cùng lớp-môn (KHTN nhiều người): từ ngày đổi, GV đó có một phân công với tổng số tiết của hai phần; tiết TKB của cả hai phần chuyển theo trong cùng một bản nháp.
+- File được phép sửa: `src/features/timetable/**`, `src/features/substitutions/**`, `src/features/assignments/**`, `src/domain/**` (chỉ để thêm `hasEnded`), `e2e/timetable.spec.ts`, `e2e/substitutions.spec.ts`, `e2e/assignments.spec.ts`. Không đổi chữ ký các hàm mà T11, T12 dùng.
+- Tiêu chí hoàn thành: `npx vitest run src/features src/domain` và `PORT=3117 npx playwright test e2e/timetable.spec.ts e2e/substitutions.spec.ts e2e/assignments.spec.ts` -> đạt.
+- Phụ thuộc: T6, T16. Song song với T11, T12.
 
 ## Task T13: Kiểm tra toàn luồng và tài liệu
 - Mục tiêu: một spec đi trọn luồng phân công -> TKB -> công bố -> GV nghỉ -> dạy thay -> trực -> điểm danh -> xuất Excel; `README.md` tiếng Việt: chạy trên máy, nhập dữ liệu thật, đưa lên VPS hoặc máy của trường (systemd, Caddy cấp HTTPS), tạo admin đầu tiên, sao lưu hằng ngày và cách khôi phục. Thêm test quét mã: mọi hàm export trong `queries.ts`, `actions.ts` và route `/api/export` đều gọi hàm kiểm tra quyền.
@@ -252,10 +256,10 @@ Trang đặt `<ExportButton href="...">` (tạo ở T1). Route do T11 viết:
 | 6 | T14 | |
 | 7 | T15, T16 | Song song |
 | 8 | T6 | |
-| 9 | T11, T12 | Song song |
+| 9 | T11, T12, T17 | Song song |
 | 10 | T13 | |
 
-**Model:** T2, T3, T7, T8, T14, T16 là phần khó, giao `worker` chạy Opus. Các task còn lại giao `worker` chạy Sonnet; task nào lỗi 2 lần thì chuyển sang Opus.
+**Model:** T2, T3, T7, T8, T14, T16, T17 là phần khó, giao `worker` chạy Opus. Các task còn lại giao `worker` chạy Sonnet; task nào lỗi 2 lần thì chuyển sang Opus.
 
 Sau mỗi task: `reviewer` kiểm tra, đạt thì `codegraph sync` và commit trên máy (không push).
 
