@@ -19,8 +19,9 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Bỏ qua API đăng nhập, file của Next và file tĩnh.
+  // Bỏ qua API đăng nhập, file của Next và file tĩnh. Route xuất Excel tự trả 401: nếu chuyển hướng thì
+  // hết phiên mà bấm nút xuất, trình duyệt sẽ lưu trang đăng nhập thành file.
   matcher: [
-    "/((?!api/auth/|_next/|favicon\\.ico|.*\\.(?:png|jpe?g|gif|svg|webp|ico|txt|xml|webmanifest)$).*)",
+    "/((?!api/auth/|api/export/|_next/|favicon\\.ico|.*\\.(?:png|jpe?g|gif|svg|webp|ico|txt|xml|webmanifest)$).*)",
   ],
 };
