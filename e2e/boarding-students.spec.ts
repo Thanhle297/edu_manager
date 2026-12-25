@@ -171,7 +171,7 @@ test("gọi thẳng action cho em ngoài quyền, ngày đã qua hoặc khi hế
 
   query("UPDATE boarding_duties SET status = 'absent' WHERE date = ?", TODAY);
   await page.goto("/diem-danh");
-  await expect(page.getByRole("status")).toContainText("không có ca trực");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("không có ca trực");
   await expect(page.locator("button[data-student-id]")).toHaveCount(0);
   text = await replay(page, saveRequest, { date: TODAY, items: [item(mine[1].id)] });
   expect(text).toContain("ngoài quyền");
@@ -570,7 +570,7 @@ test("ngày nghỉ: suất ăn về 0, điểm danh bị khóa; xóa ngày ngh�
   await page.goto("/ban-tru/diem-danh");
   expect(await totalMeals(page)).toBe(0);
   await expect(page.getByText("Trường nghỉ (Nghỉ bão): không nấu suất ăn.")).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("trường nghỉ (Nghỉ bão)");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("trường nghỉ (Nghỉ bão)");
   await expect(page.locator("button[data-student-id]")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Lưu điểm danh" })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("bgh-ngay-nghi.png"), fullPage: true });
@@ -583,7 +583,7 @@ test("ngày nghỉ: suất ăn về 0, điểm danh bị khóa; xóa ngày ngh�
   await loginAs(page, "dutyTeacher");
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/diem-danh");
-  await expect(page.getByRole("status")).toContainText("trường nghỉ (Nghỉ bão)");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("trường nghỉ (Nghỉ bão)");
   await expect(page.locator("button[data-student-id]")).toHaveCount(0);
   expect(await noSidewaysScroll(page)).toBe(true);
   await page.screenshot({ path: test.info().outputPath("gv-ngay-nghi-375.png") });

@@ -61,7 +61,7 @@ test.beforeEach(async ({ page }) => {
 test("lưới theo lớp và bảng theo giáo viên hiện đúng số tiết; lọc và tìm tên", async ({ page }) => {
   await page.goto(PATH);
   await expect(page.getByText("Số liệu tại ngày 13/01/2027")).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("Mọi lớp đủ tiết");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("Mọi lớp đủ tiết");
   await expect(cell(page, "6A|Toán")).toContainText(nameOf("GV03"));
   await expect(cell(page, "6A|Toán")).toContainText("4t");
   await expect(page.getByRole("link", { name: "Xuất Excel" })).toHaveAttribute(
@@ -129,7 +129,7 @@ test("phân công quá định mức vẫn lưu, hiện vượt 4 tiết và ô 
   await page.keyboard.press("Escape");
 
   await expect(cell(page, "6A|Tin")).toContainText("Thừa 12");
-  await expect(page.getByRole("status")).toContainText("1 ô thừa tiết");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("1 ô thừa tiết");
   await page.getByRole("link", { name: "Theo giáo viên" }).click();
   await expect(teacherRow(page, "GV13")).toContainText("vượt 4 tiết");
   await expect(teacherRow(page, "GV13")).toContainText("chênh +68");

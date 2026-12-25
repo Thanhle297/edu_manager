@@ -240,7 +240,7 @@ test("GV dùng menu ở khung 375px và đổi mật khẩu, phiên khác bị t
 
   await phone.getByLabel("Mật khẩu hiện tại").fill(teacher.password);
   await phone.getByRole("button", { name: "Đổi mật khẩu" }).click();
-  await expect(phone.getByRole("status")).toContainText("Đã đổi mật khẩu");
+  await expect(phone.getByRole("main").getByRole("status")).toContainText("Đã đổi mật khẩu");
   teacher.password = next;
 
   await phone.reload();
