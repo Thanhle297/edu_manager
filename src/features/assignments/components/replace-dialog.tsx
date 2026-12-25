@@ -64,7 +64,7 @@ export function ReplaceDialog({
             ? `Đổi giáo viên từ ngày: các lớp của ${old?.fullName}`
             : `Đổi giáo viên từ ngày: ${lessonOf(list[0])}`
         }
-        description={`Phân công của ${old?.fullName} đóng vào hôm trước ngày đổi, người mới dạy từ ngày đổi với cùng số tiết.`}
+        description={`Phân công của ${old?.fullName} đóng vào hôm trước ngày đổi, người mới dạy từ ngày đổi với cùng số tiết. Người mới đang dạy cùng lớp-môn thì được cộng thêm tiết.`}
         failure={failure?.message ?? null}
         saving={saving}
         submitLabel="Tiếp tục"

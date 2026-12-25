@@ -13,8 +13,9 @@ import {
 } from "@/db/schema";
 import { createTestDb, type TestDb } from "@/db/test-db";
 import { addDays, cellKey, cellLabel, createSchedule, eachDate } from "@/domain";
-import { duplicateVersion, publishVersion } from "./actions";
+import { duplicateVersion } from "./actions";
 import { draftDigest } from "./change";
+import { publishVersion } from "./publish-actions";
 import { getSheetLoader, getTimetable } from "./queries";
 import { createReplacementDraft, timetableImpact } from "./replacement";
 import { createVersionSchema } from "./schemas";
@@ -297,6 +298,33 @@ describe("createReplacementDraft với nhiều phân công cùng ngày", () => {
           return `${swapped.get(who) ?? who}@${cell}`;
         })
         .sort(),
+    );
+  });
+
+  it("hai GV cũ cùng giờ giao cho một người: tiết sau để trống, nêu đúng là vướng tiết vừa nhận", async () => {
+    const slots = slotsOf(published);
+    const [first, second] = slots
+      .flatMap((a) => slots.map((b) => [a, b] as const))
+      .find(([a, b]) => cellKey(a) === cellKey(b) && a.staffId !== b.staffId)!;
+    // Người nhận chưa có tiết nào, nên mọi vướng mắc đều do các tiết vừa nhận.
+    const receiver = db
+      .select()
+      .from(staff)
+      .where(eq(staff.kind, "teacher"))
+      .all()
+      .find(({ id }) => id !== first.staffId && id !== second.staffId)!;
+    removeSlots((slot) => slot.staffId === receiver.id);
+    const byId = (id: number) =>
+      db.select().from(teachingAssignments).where(eq(teachingAssignments.id, id)).get()!;
+    const { draft } = await replaceAll([
+      [byId(first.assignmentId), receiver.id],
+      [byId(second.assignmentId), receiver.id],
+    ]);
+    const className = (id: number) => db.select().from(classes).where(eq(classes.id, id)).get()!.name;
+    const line = draft!.unplaced.find((item) => item.includes(`, ${cellLabel(second)}: `));
+    expect(line).toContain(`lớp ${className(second.classId)}, `);
+    expect(line).toMatch(
+      new RegExp(`: ${receiver.fullName} vừa nhận tiết của lớp ${className(first.classId)} cùng giờ này$`),
     );
   });
 

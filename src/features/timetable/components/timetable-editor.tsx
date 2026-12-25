@@ -72,7 +72,10 @@ export function TimetableEditor({
   const [chosen, setChosen] = useState<Selection | null>(null);
   const [history, setHistory] = useState<SlotChange[]>([]);
   const [message, setMessage] = useState("");
+  const root = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
+  /** Bọc hai nút "Gỡ ra", "Bỏ chọn", chỉ có khi đang chọn. */
+  const selectionActions = useRef<HTMLDivElement>(null);
 
   const data = useMemo(() => ({ ...sheet, slots }), [sheet, slots]);
   const model = useMemo(() => buildGrid(data, view, editable), [data, view, editable]);
@@ -189,6 +192,25 @@ export function TimetableEditor({
   const focusCell = (id: string) =>
     container.current?.querySelector<HTMLElement>(`[data-cell="${id}"]`)?.focus();
 
+  /**
+   * Bỏ chọn. Tiêu điểm đang ở nút "Gỡ ra" hoặc "Bỏ chọn" thì về mục vừa chọn, vì hai nút này biến mất
+   * theo; ở chỗ khác thì để yên.
+   */
+  function unselect() {
+    setChosen(null);
+    if (!selection || !selectionActions.current?.contains(document.activeElement)) return;
+    if (selection.kind === "slot" && scopeId !== undefined) {
+      focusCell(scopedId(scopeId, selection.lesson.cell));
+      return;
+    }
+    // Lưới toàn trường không có khay, khi đó về ô nhận Tab của lưới.
+    const item =
+      selection.kind === "assignment"
+        ? root.current?.querySelector<HTMLElement>(`[data-assignment="${selection.assignmentId}"]`)
+        : null;
+    (item ?? container.current?.querySelector<HTMLElement>('[data-cell][tabindex="0"]'))?.focus();
+  }
+
   function activate(id: string) {
     const item = items.get(id);
     if (!item) return;
@@ -232,13 +254,13 @@ export function TimetableEditor({
   function undo() {
     const last = history.at(-1);
     if (!last) return;
-    setChosen(null);
+    unselect();
     run(invertChange(last), last);
   }
 
   function handleKeyDown(event: React.KeyboardEvent) {
     if (event.key === "Escape" && selection) {
-      setChosen(null);
+      unselect();
     } else if (event.key === "Delete" && selection?.kind === "slot") {
       event.preventDefault();
       removeSelected();
@@ -269,6 +291,7 @@ export function TimetableEditor({
 
   return (
     <div
+      ref={root}
       className="space-y-3"
       // Chưa chạy được JavaScript thì chưa nhận cú bấm nào, thay vì nhận rồi bỏ qua.
       inert={!hydrated}
@@ -288,15 +311,17 @@ export function TimetableEditor({
               Đang lưu...
             </span>
           ) : null}
-          {selection?.kind === "slot" ? (
-            <Button variant="destructive" className="max-md:h-11" onClick={removeSelected}>
-              Gỡ ra
-            </Button>
-          ) : null}
           {selection ? (
-            <Button variant="outline" className="max-md:h-11" onClick={() => setChosen(null)}>
-              Bỏ chọn
-            </Button>
+            <div ref={selectionActions} className="contents">
+              {selection.kind === "slot" ? (
+                <Button variant="destructive" className="max-md:h-11" onClick={removeSelected}>
+                  Gỡ ra
+                </Button>
+              ) : null}
+              <Button variant="outline" className="max-md:h-11" onClick={unselect}>
+                Bỏ chọn
+              </Button>
+            </div>
           ) : null}
           <Button
             variant="outline"

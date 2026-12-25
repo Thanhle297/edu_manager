@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { startTransition, useOptimistic, useState, useTransition } from "react";
+import { startTransition, useOptimistic, useRef, useState, useTransition } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ExportButton } from "@/components/export-button";
-import { DeleteDialog, ReturnFocus, runWithToast } from "@/components/form-kit";
+import { DeleteDialog, runWithToast } from "@/components/form-kit";
 import { PageHeader } from "@/components/page-header";
 import { PrintButton } from "@/components/print-button";
 import { Badge } from "@/components/ui/badge";
@@ -27,11 +27,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useHydrated } from "@/components/use-hydrated";
+import { useReturnFocus } from "@/components/use-return-focus";
 import { addDays, formatDate, isDateInRange, weekStart } from "@/domain";
 import { cn } from "@/lib/utils";
 
-import { deleteVersion, withdrawVersion } from "../actions";
+import { deleteVersion } from "../actions";
 import { draftDigest } from "../change";
+import { withdrawVersion } from "../publish-actions";
 import type { TimetableSheet, VersionRow } from "../queries";
 import { VERSION_STATUS_LABELS } from "../schemas";
 import { VIEW_MODES, viewHref, type TimetableViewState, type ViewMode } from "../view";
@@ -70,6 +72,13 @@ export function TimetableBoard({
   const router = useRouter();
   const hydrated = useHydrated();
   const [open, setOpen] = useState<Open>(null);
+  const returnTo = useReturnFocus(open !== null);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const show = (next: Open, opener: HTMLElement) => {
+    returnTo(opener);
+    setOpen(next);
+  };
   const close = () => setOpen(null);
   // Dữ liệu cả bản đã có sẵn nên đổi lớp, đổi chế độ xem hiện ngay, URL theo sau.
   const [view, showView] = useOptimistic(savedView);
@@ -92,6 +101,12 @@ export function TimetableBoard({
       showView(next);
       router.push(viewHref(version.id, next), { scroll: false });
     });
+  }
+
+  /** Công bố, thu hồi, xóa xong thì nút vừa bấm biến mất: tiêu điểm về tên của bản đang xem sau đó. */
+  function returnToHeading(anyVersionLeft = true) {
+    const target = anyVersionLeft ? heading.current : createButton.current;
+    if (target) returnTo(target);
   }
 
   function openVersion(id: number, replace = false) {
@@ -123,7 +138,11 @@ export function TimetableBoard({
           title="Thời khóa biểu"
           description={semester.name}
           actions={
-            <Button disabled={!hydrated} onClick={() => setOpen("create")}>
+            <Button
+              ref={createButton}
+              disabled={!hydrated}
+              onClick={(event) => show("create", event.currentTarget)}
+            >
               Tạo bản trống
             </Button>
           }
@@ -184,7 +203,13 @@ export function TimetableBoard({
           <PrintTitle view={view} sheet={sheet} semesterName={semester.name} />
           <div className="no-print flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold">{version.name}</h2>
+              <h2
+                ref={heading}
+                tabIndex={-1}
+                className="rounded-sm text-lg font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                {version.name}
+              </h2>
               <p className="text-sm text-muted-foreground">
                 {draft ? "Bản nháp, dự kiến áp dụng từ " : "Áp dụng từ "}
                 {formatDate(version.effectiveFrom)}
@@ -194,19 +219,34 @@ export function TimetableBoard({
             <div className="flex flex-wrap gap-2">
               {draft ? (
                 <>
-                  <Button disabled={!hydrated} onClick={() => setOpen("publish")}>
+                  <Button
+                    disabled={!hydrated}
+                    onClick={(event) => show("publish", event.currentTarget)}
+                  >
                     Công bố
                   </Button>
-                  <Button variant="outline" disabled={!hydrated} onClick={() => setOpen("edit")}>
+                  <Button
+                    variant="outline"
+                    disabled={!hydrated}
+                    onClick={(event) => show("edit", event.currentTarget)}
+                  >
                     Sửa tên, ngày
                   </Button>
                 </>
               ) : null}
-              <Button variant="outline" disabled={!hydrated} onClick={() => setOpen("duplicate")}>
+              <Button
+                variant="outline"
+                disabled={!hydrated}
+                onClick={(event) => show("duplicate", event.currentTarget)}
+              >
                 Nhân bản
               </Button>
               {!draft && version.effectiveFrom > today ? (
-                <Button variant="outline" disabled={!hydrated} onClick={() => setOpen("withdraw")}>
+                <Button
+                  variant="outline"
+                  disabled={!hydrated}
+                  onClick={(event) => show("withdraw", event.currentTarget)}
+                >
                   Thu hồi công bố
                 </Button>
               ) : null}
@@ -218,7 +258,7 @@ export function TimetableBoard({
                 <Button
                   variant="destructive"
                   disabled={!hydrated}
-                  onClick={() => setOpen("delete")}
+                  onClick={(event) => show("delete", event.currentTarget)}
                 >
                   Xóa bản nháp
                 </Button>
@@ -319,7 +359,10 @@ export function TimetableBoard({
           }
           success="Đã xóa bản nháp."
           onClose={close}
-          onDeleted={() => router.replace("/thoi-khoa-bieu", { scroll: false })}
+          onDeleted={() => {
+            returnToHeading(versions.length > 1);
+            router.replace("/thoi-khoa-bieu", { scroll: false });
+          }}
         />
       ) : null}
       {open === "publish" && version && sheet ? (
@@ -329,24 +372,28 @@ export function TimetableBoard({
           ready={!saving}
           onClose={close}
           onPublished={(id) => {
+            returnToHeading();
             close();
             if (id !== version.id) openVersion(id, true);
           }}
         />
       ) : null}
       {open === "withdraw" && version ? (
-        <ReturnFocus>
-          <ConfirmDialog
-            open
-            onOpenChange={(next) => !next && close()}
-            title={`Thu hồi "${version.name}"?`}
-            description="Bản này trở về bản nháp và giáo viên không còn thấy nữa."
-            confirmLabel="Thu hồi"
-            onConfirm={() =>
-              runWithToast(() => withdrawVersion({ id: version.id }), "Đã thu hồi về bản nháp.")
-            }
-          />
-        </ReturnFocus>
+        <ConfirmDialog
+          open
+          onOpenChange={(next) => !next && close()}
+          title={`Thu hồi "${version.name}"?`}
+          description="Bản này trở về bản nháp và giáo viên không còn thấy nữa."
+          confirmLabel="Thu hồi"
+          onConfirm={async () => {
+            const done = await runWithToast(
+              () => withdrawVersion({ id: version.id }),
+              "Đã thu hồi về bản nháp.",
+            );
+            if (done) returnToHeading();
+            return done;
+          }}
+        />
       ) : null}
     </div>
   );

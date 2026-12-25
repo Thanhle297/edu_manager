@@ -114,6 +114,8 @@ export interface ReplaceEffects {
   today: string;
   /** "Toán lớp 6A: Lê Minh Đức → Phạm Thu Hà" */
   changes: string[];
+  /** "Toán lớp 6A: Phạm Thu Hà đang dạy 2 tiết, nhận thêm 2 tiết, thành 4 tiết/tuần" */
+  merges: string[];
   /** Bản đang áp dụng vào ngày đổi. */
   current: AffectedVersion | null;
   draft: ReplacementDraft | null;
@@ -128,11 +130,15 @@ const affectedLine = ({ name, effectiveFrom, periods }: AffectedVersion) =>
 export function replaceQuestion(effects: ReplaceEffects): string {
   const { date, current, draft, later, otherDrafts } = effects;
   const from = formatDate(date);
+  // Khi gộp thì cả tiết của phân công cũ của người nhận cũng chuyển, nên không gọi là của giáo viên cũ.
+  const merging = effects.merges.length > 0;
+  const target = merging ? "phân công mới" : "giáo viên mới";
+  const source = merging ? "phân công cũ" : "giáo viên cũ";
   let timetable: string;
   if (draft) {
     timetable = draft.reused
-      ? `Sẽ sửa tiếp bản nháp "${draft.name}" đang có của ngày ${from}: chuyển ${draft.moved} tiết sang giáo viên mới. Không tạo bản mới, chưa công bố.`
-      : `Sẽ tạo bản nháp thời khóa biểu "${draft.name}" áp dụng từ ${from}: chuyển ${draft.moved} tiết sang giáo viên mới. Chưa công bố.`;
+      ? `Sẽ sửa tiếp bản nháp "${draft.name}" đang có của ngày ${from}: chuyển ${draft.moved} tiết sang ${target}. Không tạo bản mới, chưa công bố.`
+      : `Sẽ tạo bản nháp thời khóa biểu "${draft.name}" áp dụng từ ${from}: chuyển ${draft.moved} tiết sang ${target}. Chưa công bố.`;
   } else {
     timetable = current
       ? "Bản đang áp dụng không có tiết nào của các phân công này nên không tạo bản nháp."
@@ -140,6 +146,12 @@ export function replaceQuestion(effects: ReplaceEffects): string {
   }
   return join([
     [`Đổi giáo viên từ ngày ${from}?`, ...effects.changes.map((line) => `- ${line}`)],
+    merging
+      ? [
+          `Người nhận đang dạy cùng lớp-môn nên từ ngày ${from} gộp thành một phân công:`,
+          ...effects.merges.map((line) => `- ${line}`),
+        ]
+      : null,
     current && current.periods > 0
       ? [`Bản đang áp dụng "${current.name}": ${current.periods} tiết bị ảnh hưởng.`]
       : null,
@@ -161,12 +173,12 @@ export function replaceQuestion(effects: ReplaceEffects): string {
       : null,
     later.length > 0
       ? [
-          `Các bản đã công bố áp dụng sau ${from} còn tiết của giáo viên cũ, phải sửa riêng:`,
+          `Các bản đã công bố áp dụng sau ${from} còn tiết của ${source}, phải sửa riêng:`,
           ...later.map(affectedLine),
         ]
       : null,
     otherDrafts.length > 0
-      ? ["Bản nháp khác còn tiết của giáo viên cũ:", ...otherDrafts.map(affectedLine)]
+      ? [`Bản nháp khác còn tiết của ${source}:`, ...otherDrafts.map(affectedLine)]
       : null,
     date < effects.today
       ? [`Ngày ${from} đã qua: khi công bố, lịch những ngày đã qua cũng đổi theo.`]

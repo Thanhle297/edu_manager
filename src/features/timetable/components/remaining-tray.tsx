@@ -57,6 +57,7 @@ export function RemainingTray({
                 {editable ? (
                   <button
                     type="button"
+                    data-assignment={item.assignmentId}
                     aria-pressed={selected}
                     onClick={() => onSelect(item.assignmentId)}
                     className={cn(

@@ -89,3 +89,18 @@ export function periodTimeLookup(
 export function periodLabel(session: Session, period: number): string {
   return `tiết ${period} buổi ${sessionLabel(session)}`;
 }
+
+/**
+ * Tiết đã diễn ra: qua ngày, hoặc trong hôm nay mà đã hết giờ. Tiết hôm nay chưa khai báo khung giờ
+ * thì coi như chưa diễn ra. Không xét ngày nghỉ của trường.
+ */
+export function hasEnded(
+  periodTimes: readonly PeriodTime[],
+  { date, session, period }: { date: string; session: Session; period: number },
+  /** Ngày `YYYY-MM-DD` và giờ `HH:MM` hiện tại của trường. */
+  now: { date: string; time: string },
+): boolean {
+  if (date !== now.date) return date < now.date;
+  const time = periodTimeLookup(periodTimes)(session, period);
+  return time !== null && time.endTime <= now.time;
+}

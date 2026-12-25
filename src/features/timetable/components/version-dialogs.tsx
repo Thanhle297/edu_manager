@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useForm, type FieldErrors, type UseFormRegisterReturn } from "react-hook-form";
 import { toast } from "sonner";
 
-import { FormDialog, ReturnFocus } from "@/components/form-kit";
+import { FormDialog } from "@/components/form-kit";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +18,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-import { createVersion, duplicateVersion, publishVersion, updateVersion } from "../actions";
+import { createVersion, duplicateVersion, updateVersion } from "../actions";
+import { publishVersion } from "../publish-actions";
 import { createVersionSchema, duplicateVersionSchema, updateVersionSchema } from "../schemas";
 
 /** Khoảng ngày của học kỳ, để giới hạn ô chọn ngày. */
@@ -178,7 +179,10 @@ type PublishState =
   /** `expected`: nội dung bản nháp trang đang hiện lúc hỏi, gửi lại nguyên vẹn khi đồng ý. */
   | { step: "asking"; question: string; expected: string; changed: boolean; saving: boolean };
 
-/** Hỏi máy chủ hệ quả trước, công bố khi người dùng đồng ý đúng với hệ quả đó. */
+/**
+ * Hỏi máy chủ hệ quả trước, công bố khi người dùng đồng ý đúng với hệ quả đó. Nơi mở hộp tự trả tiêu
+ * điểm khi đóng, vì công bố xong thì nút mở hộp không còn.
+ */
 export function PublishDialog({
   version,
   digest,
@@ -233,54 +237,52 @@ export function PublishDialog({
   const text = state.step === "asking" ? state.question : state.step === "refused" ? state.message : "";
 
   return (
-    <ReturnFocus>
-      <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>
-              {state.step === "refused" ? "Chưa công bố được" : `Công bố "${name}"`}
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              Kiểm tra các hệ quả trước khi công bố thời khóa biểu.
-            </DialogDescription>
-          </DialogHeader>
-          {state.step === "checking" ? <p role="status">Đang kiểm tra...</p> : null}
-          {state.step === "asking" && state.changed ? (
-            <p role="alert" className="text-sm font-medium text-destructive">
-              Dữ liệu vừa thay đổi, hãy xem lại các hệ quả dưới đây.
-            </p>
-          ) : null}
-          {text ? (
-            <div
-              // Danh sách dài thì cuộn được bằng bàn phím.
-              tabIndex={0}
-              role="group"
-              aria-label="Nội dung cần xem trước khi công bố"
-              className="max-h-[55dvh] overflow-y-auto text-sm whitespace-pre-line"
+    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>
+            {state.step === "refused" ? "Chưa công bố được" : `Công bố "${name}"`}
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            Kiểm tra các hệ quả trước khi công bố thời khóa biểu.
+          </DialogDescription>
+        </DialogHeader>
+        {state.step === "checking" ? <p role="status">Đang kiểm tra...</p> : null}
+        {state.step === "asking" && state.changed ? (
+          <p role="alert" className="text-sm font-medium text-destructive">
+            Dữ liệu vừa thay đổi, hãy xem lại các hệ quả dưới đây.
+          </p>
+        ) : null}
+        {text ? (
+          <div
+            // Danh sách dài thì cuộn được bằng bàn phím.
+            tabIndex={0}
+            role="group"
+            aria-label="Nội dung cần xem trước khi công bố"
+            className="max-h-[55dvh] overflow-y-auto text-sm whitespace-pre-line"
+          >
+            {text}
+          </div>
+        ) : null}
+        <DialogFooter>
+          <Button variant="outline" disabled={saving} onClick={onClose}>
+            {state.step === "refused" ? "Đóng" : "Hủy"}
+          </Button>
+          {state.step === "asking" ? (
+            <Button
+              disabled={saving}
+              onClick={async () => {
+                setState({ ...state, saving: true });
+                const next = await send(state.expected, state.question);
+                if (next) setState(next);
+              }}
             >
-              {text}
-            </div>
-          ) : null}
-          <DialogFooter>
-            <Button variant="outline" disabled={saving} onClick={onClose}>
-              {state.step === "refused" ? "Đóng" : "Hủy"}
+              {saving ? <Loader2Icon aria-hidden className="animate-spin" /> : null}
+              {saving ? "Đang công bố..." : "Công bố"}
             </Button>
-            {state.step === "asking" ? (
-              <Button
-                disabled={saving}
-                onClick={async () => {
-                  setState({ ...state, saving: true });
-                  const next = await send(state.expected, state.question);
-                  if (next) setState(next);
-                }}
-              >
-                {saving ? <Loader2Icon aria-hidden className="animate-spin" /> : null}
-                {saving ? "Đang công bố..." : "Công bố"}
-              </Button>
-            ) : null}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </ReturnFocus>
+          ) : null}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

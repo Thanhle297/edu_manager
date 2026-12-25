@@ -294,6 +294,7 @@ describe("publishQuestion", () => {
     replaced: [],
     movedSubstitutions: 0,
     droppedSubstitutions: [],
+    absentLessons: [],
     clashingSubstitutions: [],
     dutyConflicts: [],
   };
@@ -304,7 +305,7 @@ describe("publishQuestion", () => {
     );
   });
 
-  it("nêu đủ từng hệ quả, rút gọn danh sách tiết chưa xếp", () => {
+  it("nêu đủ từng hệ quả; tiết chưa xếp liệt kê hết và để cuối", () => {
     const text = publishQuestion({
       ...quiet,
       effectiveFrom: "2027-01-11",
@@ -312,14 +313,16 @@ describe("publishQuestion", () => {
       replaced: ["TKB số 1"],
       movedSubstitutions: 2,
       droppedSubstitutions: ["Lượt A"],
+      absentLessons: ["Tiết D", "Tiết E"],
       clashingSubstitutions: ["Lượt B"],
       dutyConflicts: ["Ca C"],
     });
     for (const part of [
       "Ngày hiệu lực đã qua",
       'Đã có "TKB số 1" áp dụng cùng ngày. Bản mới sẽ thay thế.',
-      "- Phân công 10",
-      "và 2 phân công khác.",
+      "- Phân công 1\n",
+      "2 tiết mới rơi vào lúc giáo viên nghỉ mà chưa có người dạy thay",
+      "- Tiết E",
       "1 lượt dạy thay không còn tiết tương ứng",
       "- Lượt A",
       "2 lượt dạy thay được giữ",
@@ -328,7 +331,7 @@ describe("publishQuestion", () => {
     ]) {
       expect(text).toContain(part);
     }
-    expect(text).not.toContain("Phân công 11");
+    expect(text.endsWith("- Phân công 11\n- Phân công 12")).toBe(true);
   });
 
   it("phân công kết thúc giữa chừng nêu riêng, không gọi là tiết chưa xếp", () => {

@@ -84,6 +84,39 @@ export function findTouching(
   return rows.find((row) => assignmentsOverlap(row, widened));
 }
 
+/** Cách giao thêm một phân công cho GV nhận, xét các phân công cùng lớp-môn mà người đó đã có. */
+export type Handover =
+  /** Chưa có gì vướng: mở phân công mới. */
+  | { kind: "open" }
+  /** Đang dạy từ trước ngày đổi: đóng `current` vào hôm trước, mở một phân công gộp. */
+  | { kind: "merge"; current: AssignmentRow }
+  /** Phân công hiện có bắt đầu đúng ngày đổi: cộng thêm tiết vào chính nó. */
+  | { kind: "add"; current: AssignmentRow }
+  /** Đang dạy nhưng kết thúc khác ngày với phần sắp nhận nên không gộp được. */
+  | { kind: "ends_differ"; current: AssignmentRow }
+  /** Có phân công ở khoảng ngày khác, chồng hoặc nối liền phần sắp nhận. */
+  | { kind: "touching"; other: AssignmentRow };
+
+/** `own` là các phân công của GV nhận ở đúng lớp-môn của `row`; `date` là ngày đổi, nằm trong `row`. */
+export function planHandover(
+  row: AssignmentDates,
+  own: readonly AssignmentRow[],
+  date: string,
+  semester: Semester,
+): Handover {
+  const to = row.toDate ?? semester.endDate;
+  const current = own.find((item) => isAssignmentActive(item, date));
+  // Đang dạy vào ngày đổi thì phần đã kết thúc trước đó không vướng gì, ví dụ phần vừa đóng do gộp.
+  const others = current
+    ? own.filter((item) => item !== current && item.fromDate !== null && item.fromDate > date)
+    : own;
+  const other = findTouching(others, { from: date, to });
+  if (current && (current.toDate ?? semester.endDate) !== to) return { kind: "ends_differ", current };
+  if (other) return { kind: "touching", other };
+  if (!current) return { kind: "open" };
+  return { kind: current.fromDate === date ? "add" : "merge", current };
+}
+
 /** `true` khi phân công không dạy trọn khoảng ngày bản TKB áp dụng. */
 export function leavesUncovered(
   { fromDate, toDate }: AssignmentDates,

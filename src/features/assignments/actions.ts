@@ -27,9 +27,14 @@ import {
   isDateInRange,
   nameLookup,
   staffNameLookup,
+  sumPeriods,
 } from "@/domain";
 import { getSheetLoader } from "@/features/timetable/queries";
-import { createReplacementDraft, timetableImpact } from "@/features/timetable/replacement";
+import {
+  createReplacementDraft,
+  timetableImpact,
+  type ReplacementPair,
+} from "@/features/timetable/replacement";
 import { ActionError, runAction, type ActionResult } from "@/lib/action";
 import { today } from "@/lib/today";
 import { confirmation, write } from "@/lib/usage";
@@ -47,10 +52,10 @@ import {
 import {
   dateErrors,
   findOverlap,
-  findTouching,
   leavesUncovered,
   overlapMessage,
   planCopy,
+  planHandover,
   replacementDateProblem,
   type CopyPlan,
 } from "./rules";
@@ -376,6 +381,89 @@ export interface ReplaceResult {
 }
 
 /**
+ * Đóng phân công `row` vào hôm trước `date` và giao phần còn lại cho `staffId`; người này đang dạy cùng
+ * lớp-môn thì gộp thành một phân công. Trả về các cặp phân công cũ, mới để chuyển tiết TKB, kèm câu nêu
+ * việc gộp; không giao được thì chỉ trả về lý do và không ghi gì.
+ */
+function handOver(
+  tx: DbExecutor,
+  semester: Semester,
+  row: Assignment,
+  staffId: number,
+  date: string,
+): { problem: string } | { pairs: ReplacementPair[]; merge: string | null } {
+  const { teacher, lesson } = names(tx);
+  const receiver = `${lesson(row)}: ${teacher(staffId)}`;
+  // Đọc lại mỗi lần: phân công xử lý ngay trước có thể vừa mở phân công cho người này ở cùng lớp-môn.
+  const own = assignmentsOf(tx, semester.id).filter(
+    (other) =>
+      other.classId === row.classId &&
+      other.subjectId === row.subjectId &&
+      other.staffId === staffId,
+  );
+  const handover = planHandover(row, own, date, semester);
+  if (handover.kind === "touching") {
+    return {
+      problem: `${receiver} đã có phân công liền kề hoặc trùng ngày (${rangeLabel(handover.other).toLowerCase()}). Hãy sửa hoặc xóa phân công đó trước.`,
+    };
+  }
+  if (handover.kind === "ends_differ") {
+    const endOf = ({ toDate }: { toDate: string | null }) => formatDate(toDate ?? semester.endDate);
+    return {
+      problem: `${receiver} đang dạy cùng lớp-môn đến ngày ${endOf(handover.current)}, còn phần giao thêm kết thúc ngày ${endOf(row)} nên không gộp được. Hãy sửa cho hai phân công kết thúc cùng ngày trước.`,
+    };
+  }
+
+  const close = (id: number) =>
+    tx
+      .update(teachingAssignments)
+      .set({ toDate: addDays(date, -1) })
+      .where(eq(teachingAssignments.id, id))
+      .run();
+  close(row.id);
+  if (handover.kind === "open") {
+    const { id, ...values } = row;
+    const created = tx
+      .insert(teachingAssignments)
+      .values({ ...values, staffId, fromDate: date })
+      .returning({ id: teachingAssignments.id })
+      .get();
+    return { pairs: [{ fromAssignmentId: id, toAssignmentId: created.id }], merge: null };
+  }
+
+  const { current } = handover;
+  const periodsPerWeek = sumPeriods([current.periodsPerWeek, row.periodsPerWeek]);
+  const merge = `${receiver} đang dạy ${formatPeriods(current.periodsPerWeek)} tiết, nhận thêm ${formatPeriods(row.periodsPerWeek)} tiết, thành ${formatPeriods(periodsPerWeek)} tiết/tuần`;
+  if (handover.kind === "add") {
+    tx.update(teachingAssignments)
+      .set({ periodsPerWeek })
+      .where(eq(teachingAssignments.id, current.id))
+      .run();
+    return { pairs: [{ fromAssignmentId: row.id, toAssignmentId: current.id }], merge };
+  }
+  close(current.id);
+  const { classId, subjectId } = row;
+  const merged = tx
+    .insert(teachingAssignments)
+    .values({
+      semesterId: semester.id,
+      classId,
+      subjectId,
+      staffId,
+      periodsPerWeek,
+      fromDate: date,
+      // Cùng ngày kết thúc; một bên để trống thì để trống, tức là đến hết học kỳ.
+      toDate: current.toDate === row.toDate ? row.toDate : null,
+    })
+    .returning({ id: teachingAssignments.id })
+    .get();
+  return {
+    pairs: [row.id, current.id].map((id) => ({ fromAssignmentId: id, toAssignmentId: merged.id })),
+    merge,
+  };
+}
+
+/**
  * Đổi giáo viên từ ngày `date` cho một hoặc nhiều phân công của cùng một GV. Mọi thay đổi được làm thử
  * trong transaction để tính đúng hệ quả; chưa đồng ý đúng câu hỏi đó thì hoàn tác toàn bộ.
  */
@@ -391,7 +479,6 @@ export async function replaceTeacher(input: unknown): Promise<ActionResult<Repla
         throw new ActionError(message, { date: message });
       }
       const { teacher, lesson } = names(tx);
-      const rows = assignmentsOf(tx, semesterId);
       const old = changes.map(({ assignmentId, seen }) => {
         const row = findSeen(tx, assignmentId, seen);
         if (row.semesterId !== semesterId) throw new StaleError(CHANGED);
@@ -404,44 +491,31 @@ export async function replaceTeacher(input: unknown): Promise<ActionResult<Repla
         throw new ActionError("Mỗi lần chỉ đổi các phân công khác nhau của cùng một giáo viên.");
       }
 
-      const problems = old.flatMap((row, index) => {
+      // Ghi dần từng phân công, gom mọi lý do từ chối rồi mới ném: transaction hoàn tác phần đã ghi.
+      const problems: string[] = [];
+      const pairs: ReplacementPair[] = [];
+      const merges: string[] = [];
+      old.forEach((row, index) => {
         const { staffId } = changes[index];
         const label = lesson(row);
         const dateProblem = replacementDateProblem(row, date, semester, label);
-        if (dateProblem) return [dateProblem];
-        if (staffId === row.staffId) return [`${label}: hãy chọn giáo viên khác.`];
+        if (dateProblem || staffId === row.staffId) {
+          problems.push(dateProblem ?? `${label}: hãy chọn giáo viên khác.`);
+          return;
+        }
         assertAssignable(tx, staffId);
-        const touching = findTouching(
-          rows.filter(
-            (other) =>
-              other.classId === row.classId &&
-              other.subjectId === row.subjectId &&
-              other.staffId === staffId,
-          ),
-          { from: date, to: row.toDate ?? semester.endDate },
-        );
-        return touching
-          ? [
-              `${label}: ${teacher(staffId)} đã có phân công liền kề hoặc trùng ngày (${rangeLabel(touching).toLowerCase()}). Hãy sửa hoặc xóa phân công đó trước.`,
-            ]
-          : [];
+        const result = handOver(tx, semester, row, staffId, date);
+        if ("problem" in result) {
+          problems.push(result.problem);
+          return;
+        }
+        pairs.push(...result.pairs);
+        if (result.merge) merges.push(result.merge);
       });
       if (problems.length > 0) throw new ActionError(problems.join("\n"));
 
-      const assignmentIds = old.map((row) => row.id);
+      const assignmentIds = pairs.map((pair) => pair.fromAssignmentId);
       const impact = timetableImpact(tx, { assignmentIds, date });
-      const pairs = old.map(({ id, ...row }, index) => {
-        tx.update(teachingAssignments)
-          .set({ toDate: addDays(date, -1) })
-          .where(eq(teachingAssignments.id, id))
-          .run();
-        const created = tx
-          .insert(teachingAssignments)
-          .values({ ...row, staffId: changes[index].staffId, fromDate: date })
-          .returning({ id: teachingAssignments.id })
-          .get();
-        return { fromAssignmentId: id, toAssignmentId: created.id };
-      });
       const draft = createReplacementDraft(tx, load, { pairs, date });
 
       const question = replaceQuestion({
@@ -451,6 +525,7 @@ export async function replaceTeacher(input: unknown): Promise<ActionResult<Repla
           (row, index) =>
             `${lesson(row)}: ${teacher(row.staffId)} → ${teacher(changes[index].staffId)}`,
         ),
+        merges,
         current: impact.current,
         draft,
         later: impact.later,

@@ -6,6 +6,7 @@ import {
   compareCells,
   compareVietnameseNames,
   formatDate,
+  hasEnded,
   holidayOn,
   isDateInRange,
   leaveCovers,
@@ -110,20 +111,6 @@ export function compareLessons(a: LessonTime, b: LessonTime): number {
   return (
     a.date.localeCompare(b.date) || compareCells({ ...a, weekday: 0 }, { ...b, weekday: 0 })
   );
-}
-
-/**
- * Tiết đã diễn ra: qua ngày, hoặc trong hôm nay mà đã hết giờ. Tiết hôm nay chưa khai báo khung giờ
- * thì coi như chưa diễn ra.
- */
-export function hasEnded(
-  periodTimes: BoardContext["periodTimes"],
-  { date, session, period }: LessonTime,
-  now: SchoolMoment,
-): boolean {
-  if (date !== now.date) return date < now.date;
-  const time = periodTimeLookup(periodTimes)(session, period);
-  return time !== null && time.endTime <= now.time;
 }
 
 export function personLookup(staff: BoardContext["staff"]): (id: number) => Person {

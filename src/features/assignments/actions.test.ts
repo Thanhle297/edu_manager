@@ -15,11 +15,15 @@ import {
 } from "@/db/schema";
 import { createTestDb, type TestDb } from "@/db/test-db";
 import { cellKey } from "@/domain";
+import { draftDigest } from "@/features/timetable/change";
+import { publishVersion } from "@/features/timetable/publish-actions";
+import { getTimetable } from "@/features/timetable/queries";
 import { insertDraft } from "@/features/timetable/replacement";
 import type { ActionResult } from "@/lib/action";
 import { ForbiddenError, requireAdmin } from "@/server/authz";
 import * as actions from "./actions";
 import { cellDigest, seenOf } from "./board";
+import { getAssignmentBoard } from "./queries";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/db/client", async (original) => ({
@@ -494,6 +498,313 @@ describe("replaceTeacher", () => {
     expect(question).toContain("chỉ đổi phân công");
     expect(data.draft).toBeNull();
     expect(rowsOf("6A", "TOAN")).toHaveLength(2);
+  });
+});
+
+describe("replaceTeacher giao cho GV đang dạy cùng lớp-môn", () => {
+  // KHTN mỗi lớp: GV10 dạy Lý 1 tiết, GV11 dạy Hóa 1 tiết, GV12 dạy Sinh 2 tiết.
+  const science = (code: string, className = "6A") =>
+    rowsOf(className, "KHTN").find((row) => row.staffId === staffId(code))!;
+  const activeRows = (className = "6A") =>
+    rowsOf(className, "KHTN")
+      .filter((row) => row.toDate === null)
+      .map((row) => [row.staffId, row.periodsPerWeek, row.fromDate]);
+  const cellsOf = (assignmentIds: number[], versionId: number) =>
+    slotsOf(versionId)
+      .filter((slot) => assignmentIds.includes(slot.assignmentId))
+      .map(cellKey)
+      .sort();
+  const patch = (id: number, values: Partial<Assignment>) =>
+    db.update(teachingAssignments).set(values).where(eq(teachingAssignments.id, id)).run();
+
+  /** Gỡ khỏi bản đã công bố các tiết ở lớp khác của `code` trùng giờ với các phân công sắp nhận. */
+  function freeUp(code: string, rows: Assignment[]) {
+    const wanted = new Set(rows.flatMap((row) => slotsFor(row.id).map(cellKey)));
+    for (const slot of slotsOf(published)) {
+      if (slot.staffId === staffId(code) && wanted.has(cellKey(slot))) {
+        db.delete(timetableSlots).where(eq(timetableSlots.id, slot.id)).run();
+      }
+    }
+  }
+
+  async function workloads(date: string) {
+    const board = await getAssignmentBoard({ ...semester, name: "Học kỳ 2" }, date);
+    return (code: string) =>
+      board.teachers.find((teacher) => teacher.id === staffId(code))!.workload;
+  }
+
+  async function publishDraft(id: number) {
+    const sheet = (await getTimetable(id))!;
+    const expected = draftDigest(sheet.version, sheet.slots);
+    return agree((confirmed) => publishVersion({ id, expected, confirmed }));
+  }
+
+  it("gộp thành một phân công, tiết của cả hai chuyển trong một bản nháp, tổng học kỳ không đổi", async () => {
+    const [physics, chemistry] = [science("GV10"), science("GV11")];
+    freeUp("GV11", [physics]);
+    const cells = cellsOf([physics.id, chemistry.id], published);
+    expect(cells).toHaveLength(2);
+    const before = await workloads(DATE);
+    // Tổng học kỳ nếu không gộp: phần nhận thêm là một phân công riêng từ ngày đổi.
+    patch(physics.id, { toDate: "2027-01-24" });
+    const separate = db
+      .insert(teachingAssignments)
+      .values({ ...physics, id: undefined, staffId: staffId("GV11"), fromDate: DATE })
+      .returning()
+      .get();
+    const unmerged = await workloads(DATE);
+    db.delete(teachingAssignments).where(eq(teachingAssignments.id, separate.id)).run();
+    patch(physics.id, { toDate: null });
+    const count = versionCount();
+
+    const { question, data } = await agree((confirmed) =>
+      replace([[physics, staffId("GV11")]], confirmed),
+    );
+    expect(question).toContain("- Khoa học tự nhiên lớp 6A: Ngô Đình Phúc → Dương Thị Thảo");
+    expect(question).toContain("từ ngày 25/01/2027 gộp thành một phân công:");
+    expect(question).toContain(
+      "- Khoa học tự nhiên lớp 6A: Dương Thị Thảo đang dạy 1 tiết, nhận thêm 1 tiết, thành 2 tiết/tuần",
+    );
+    expect(question).toContain("2 tiết bị ảnh hưởng");
+    expect(question).toContain("chuyển 2 tiết sang phân công mới");
+    expect(rowsOf("6A", "KHTN")).toMatchObject([
+      { id: physics.id, toDate: "2027-01-24", periodsPerWeek: 1 },
+      { id: chemistry.id, fromDate: null, toDate: "2027-01-24", periodsPerWeek: 1 },
+      { staffId: staffId("GV12") },
+      { staffId: staffId("GV11"), fromDate: DATE, toDate: null, periodsPerWeek: 2 },
+    ]);
+    const merged = rowsOf("6A", "KHTN")[3];
+
+    expect(versionCount()).toBe(count + 1);
+    expect(data.draft).toMatchObject({
+      name: "Đổi giáo viên KHTN lớp 6A từ 25/01/2027",
+      reused: false,
+      unplaced: 0,
+    });
+    expect(cellsOf([merged.id], data.draft!.id)).toEqual(cells);
+    expect(cellsOf([physics.id, chemistry.id], data.draft!.id)).toEqual([]);
+    expect(cellsOf([physics.id, chemistry.id], published)).toEqual(cells);
+    expect((await publishDraft(data.draft!.id)).question).not.toContain(
+      "Khoa học tự nhiên lớp 6A",
+    );
+
+    const after = await workloads(DATE);
+    const dayBefore = await workloads("2027-01-24");
+    for (const code of ["GV10", "GV11", "GV12"]) {
+      expect(after(code).semesterPeriods).toBe(unmerged(code).semesterPeriods);
+      expect(dayBefore(code).totalPeriods).toBe(before(code).totalPeriods);
+    }
+    const sum = (of: typeof before) => of("GV10").semesterPeriods + of("GV11").semesterPeriods;
+    expect(sum(after)).toBe(sum(before));
+    expect(after("GV11").totalPeriods).toBe(before("GV11").totalPeriods + 1);
+  });
+
+  it("nhận tiếp cùng ngày thì cộng vào phân công vừa mở, sửa tiếp bản nháp đang có", async () => {
+    const [physics, biology] = [science("GV10"), science("GV12")];
+    freeUp("GV11", [physics, biology]);
+    const cells = cellsOf(rowsOf("6A", "KHTN").map((row) => row.id), published);
+    const first = await agree((confirmed) => replace([[physics, staffId("GV11")]], confirmed));
+    const second = await agree((confirmed) => replace([[biology, staffId("GV11")]], confirmed));
+    expect(second.question).toContain("đang dạy 2 tiết, nhận thêm 2 tiết, thành 4 tiết/tuần");
+    expect(second.question).toContain("Sẽ sửa tiếp bản nháp");
+    expect(second.data.draft).toMatchObject({ id: first.data.draft!.id, reused: true, unplaced: 0 });
+    expect(activeRows()).toEqual([[staffId("GV11"), 4, DATE]]);
+    const merged = rowsOf("6A", "KHTN").find((row) => row.toDate === null)!;
+    expect(cellsOf([merged.id], first.data.draft!.id)).toEqual(cells);
+    expect((await publishDraft(first.data.draft!.id)).data.id).toBe(first.data.draft!.id);
+  });
+
+  it("nhiều lớp trong một lần: lớp nào gộp lớp đó, chung một bản nháp", async () => {
+    const [a, b, c] = ["6A", "6B", "7A"].map((name) => science("GV10", name));
+    freeUp("GV11", [a, b]);
+    freeUp("GV12", [c]);
+    const count = versionCount();
+    const { question, data } = await agree((confirmed) =>
+      replace(
+        [
+          [a, staffId("GV11")],
+          [b, staffId("GV11")],
+          [c, staffId("GV12")],
+        ],
+        confirmed,
+      ),
+    );
+    expect(question.match(/đang dạy \d tiết, nhận thêm 1 tiết/g)).toHaveLength(3);
+    expect(versionCount()).toBe(count + 1);
+    expect(data.draft).toMatchObject({ name: "Đổi giáo viên 3 phân công từ 25/01/2027", unplaced: 0 });
+    expect(activeRows("6A")).toContainEqual([staffId("GV11"), 2, DATE]);
+    expect(activeRows("6B")).toContainEqual([staffId("GV11"), 2, DATE]);
+    expect(activeRows("7A")).toContainEqual([staffId("GV12"), 3, DATE]);
+    for (const name of ["6A", "6B", "7A"]) expect(activeRows(name)).toHaveLength(2);
+    await publishDraft(data.draft!.id);
+  });
+
+  /** Tiết của một GV trong một bản, dạng "lớp@thứ-buổi-tiết". */
+  const lessonsOf = (code: string, versionId: number) =>
+    slotsOf(versionId)
+      .filter((slot) => slot.staffId === staffId(code))
+      .map((slot) => `${slot.classId}@${cellKey(slot)}`)
+      .sort();
+  const ALL_CLASSES = ["6A", "6B", "7A", "7B", "8A", "8B", "9A", "9B"];
+
+  it.each([
+    ["GV11", "xuôi", ALL_CLASSES],
+    ["GV11", "ngược", ALL_CLASSES.toReversed()],
+    ["GV12", "xuôi", ALL_CLASSES],
+    ["GV12", "ngược", ALL_CLASSES.toReversed()],
+  ])("mọi lớp giao cho %s, chọn theo thứ tự %s: tiết đang dạy giữ nguyên, chỉ tiết nhận thêm để trống", async (code, _, order) => {
+    const own = lessonsOf(code, published);
+    const incoming = order.flatMap((name) =>
+      cellsOf([science("GV10", name).id], published).map((cell) => `${classId(name)}@${cell}`),
+    );
+    const busy = new Set(own.map((lesson) => lesson.split("@")[1]));
+    const clashing = incoming.filter((lesson) => busy.has(lesson.split("@")[1]));
+    // Dữ liệu mẫu phải thật sự có tiết trùng giờ thì phép thử mới có nghĩa.
+    expect(clashing.length).toBeGreaterThan(0);
+    const { question, data } = await agree((confirmed) =>
+      replace(
+        order.map((name) => [science("GV10", name), staffId(code)]),
+        confirmed,
+      ),
+    );
+    const placed = incoming.filter((lesson) => !clashing.includes(lesson));
+    expect(lessonsOf(code, data.draft!.id)).toEqual([...own, ...placed].sort());
+    expect(data.draft!.unplaced).toBe(clashing.length);
+    const reasons = question
+      .split("\n")
+      .filter((line) => /^- Khoa học tự nhiên lớp \w+, Thứ/.test(line));
+    expect(reasons).toHaveLength(clashing.length);
+    for (const line of reasons) expect(line).toMatch(/đang dạy lớp \w+ tiết này$/);
+  });
+
+  it("đổi thành hai lần cùng ngày vẫn giữ nguyên tiết người nhận đang dạy", async () => {
+    const own = lessonsOf("GV12", published);
+    const send = (names: string[]) =>
+      agree((confirmed) =>
+        replace(
+          names.map((name) => [science("GV10", name), staffId("GV12")]),
+          confirmed,
+        ),
+      );
+    const first = await send(ALL_CLASSES.slice(0, 4));
+    const second = await send(ALL_CLASSES.slice(4));
+    expect(second.data.draft).toMatchObject({ id: first.data.draft!.id, reused: true });
+    expect(lessonsOf("GV12", first.data.draft!.id)).toEqual(expect.arrayContaining(own));
+  });
+
+  it.each([
+    ["đang dạy lớp-môn đó", "GV11", 3],
+    ["chưa dạy lớp-môn đó", "GV13", 2],
+  ])("hai phân công cùng lớp-môn giao một lần cho người %s: vẫn ra một phân công", async (_, code, total) => {
+    // Giao diện không cho hai dòng chồng ngày nhau, nhưng dữ liệu cũ có thể có.
+    const physics = science("GV10");
+    const extra = db
+      .insert(teachingAssignments)
+      .values({ ...physics, id: undefined, fromDate: "2027-01-12" })
+      .returning()
+      .get();
+    freeUp(code, [physics]);
+    const { data } = await agree((confirmed) =>
+      replace(
+        [
+          [physics, staffId(code)],
+          [extra, staffId(code)],
+        ],
+        confirmed,
+      ),
+    );
+    const received = rowsOf("6A", "KHTN").filter((row) => row.staffId === staffId(code) && !row.toDate);
+    expect(received).toMatchObject([{ fromDate: DATE, periodsPerWeek: total }]);
+    expect(cellsOf([received[0].id], data.draft!.id)).toHaveLength(total - 1);
+  });
+
+  it("tiết lẻ làm tròn: bỏ bớt ở phần nhận thêm, không bỏ tiết người nhận đang dạy", async () => {
+    const [physics, chemistry] = [science("GV10"), science("GV11")];
+    freeUp("GV11", [physics]);
+    for (const { id } of [physics, chemistry]) patch(id, { periodsPerWeek: 0.5 });
+    const { question, data } = await agree((confirmed) =>
+      replace([[science("GV10"), staffId("GV11")]], confirmed),
+    );
+    expect(question).toContain("đang dạy 0,5 tiết, nhận thêm 0,5 tiết, thành 1 tiết/tuần");
+    expect(question).toContain("1 tiết phải để trống:");
+    const merged = rowsOf("6A", "KHTN").find((row) => row.fromDate === DATE)!;
+    expect(cellsOf([merged.id], data.draft!.id)).toEqual(cellsOf([chemistry.id], published));
+  });
+
+  it("kết thúc khác ngày thì từ chối và nêu hai ngày; ngày cuối học kỳ ghi rõ hay để trống như nhau", async () => {
+    const [physics, chemistry] = [science("GV10"), science("GV11")];
+    patch(chemistry.id, { toDate: "2027-03-31" });
+    const before = allRows();
+    const refused = message(await replace([[physics, staffId("GV11")]]));
+    expect(refused).toContain("đang dạy cùng lớp-môn đến ngày 31/03/2027");
+    expect(refused).toContain("kết thúc ngày 22/05/2027 nên không gộp được");
+    expect(allRows()).toEqual(before);
+
+    patch(chemistry.id, { toDate: "2027-05-22" });
+    await agree((confirmed) => replace([[physics, staffId("GV11")]], confirmed));
+    expect(activeRows()).toContainEqual([staffId("GV11"), 2, DATE]);
+
+    // Cả hai cùng kết thúc trước cuối học kỳ thì phân công gộp cũng vậy.
+    for (const code of ["GV10", "GV11"]) patch(science(code, "6B").id, { toDate: "2027-03-31" });
+    await agree((confirmed) => replace([[science("GV10", "6B"), staffId("GV11")]], confirmed));
+    expect(rowsOf("6B", "KHTN").at(-1)).toMatchObject({
+      staffId: staffId("GV11"),
+      fromDate: DATE,
+      toDate: "2027-03-31",
+      periodsPerWeek: 2,
+    });
+  });
+
+  it("một lớp gộp được, lớp kia không: từ chối cả lần, không ghi gì", async () => {
+    const [a, b] = ["6A", "6B"].map((name) => science("GV10", name));
+    patch(science("GV11", "6B").id, { fromDate: "2027-03-01" });
+    const before = allRows();
+    const refused = message(
+      await replace([
+        [a, staffId("GV11")],
+        [b, staffId("GV11")],
+      ]),
+    );
+    expect(refused).toContain("lớp 6B: Dương Thị Thảo đã có phân công liền kề hoặc trùng ngày");
+    expect(refused).not.toContain("lớp 6A");
+    expect(allRows()).toEqual(before);
+  });
+
+  it("đang dạy và còn phân công khác bắt đầu ngay sau đó thì vẫn từ chối", async () => {
+    const [physics, chemistry] = [science("GV10"), science("GV11")];
+    for (const { id } of [physics, chemistry]) patch(id, { toDate: "2027-03-31" });
+    db.insert(teachingAssignments)
+      .values({ ...chemistry, id: undefined, fromDate: "2027-04-01" })
+      .run();
+    expect(message(await replace([[science("GV10"), staffId("GV11")]]))).toContain(
+      "liền kề hoặc trùng ngày (từ 01/04/2027",
+    );
+  });
+
+  it("phân công của người nhận vừa bị đổi số tiết sau khi hỏi thì phải hỏi lại", async () => {
+    const [physics, chemistry] = [science("GV10"), science("GV11")];
+    const asked = await replace([[physics, staffId("GV11")]]);
+    const old = asked.ok ? "" : asked.fieldErrors!.confirm;
+    patch(chemistry.id, { periodsPerWeek: 2 });
+    const again = await replace([[physics, staffId("GV11")]], old);
+    expect(again.ok ? "" : again.fieldErrors!.confirm).toContain("thành 3 tiết/tuần");
+    expect(science("GV10").toDate).toBeNull();
+  });
+
+  it("bản đã công bố về sau còn tiết của cả hai phân công cũ thì nêu đủ số tiết", async () => {
+    const later = insertDraft(
+      db,
+      { semesterId: semester.id, name: "Từ tháng 3", effectiveFrom: "2027-03-01" },
+      slotsOf(published),
+    );
+    db.update(timetableVersions)
+      .set({ status: "published" })
+      .where(eq(timetableVersions.id, later.id))
+      .run();
+    const asked = await replace([[science("GV10"), staffId("GV11")]]);
+    expect(asked.ok ? "" : asked.fieldErrors!.confirm).toContain(
+      'còn tiết của phân công cũ, phải sửa riêng:\n- "Từ tháng 3" (từ 01/03/2027): 2 tiết',
+    );
   });
 });
 

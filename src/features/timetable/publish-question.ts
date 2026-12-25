@@ -14,12 +14,12 @@ export interface PublishEffects {
   movedSubstitutions: number;
   /** Lượt dạy thay không còn tiết tương ứng, sẽ bị xóa. */
   droppedSubstitutions: string[];
+  /** Tiết mới phát sinh rơi vào lúc GV nghỉ phép mà chưa có người dạy thay. */
+  absentLessons: string[];
   /** Lượt dạy thay được giữ nhưng người dạy thay nay có tiết của mình cùng giờ. */
   clashingSubstitutions: string[];
   dutyConflicts: string[];
 }
-
-const MAX_UNPLACED_LINES = 10;
 
 const list = (items: readonly string[]) => items.map((item) => `- ${item}`);
 
@@ -36,14 +36,6 @@ export function publishQuestion(effects: PublishEffects): string {
     const names = replaced.map((name) => `"${name}"`).join(", ");
     paragraphs.push([`Đã có ${names} áp dụng cùng ngày. Bản mới sẽ thay thế.`]);
   }
-  if (unplaced.length > 0) {
-    const hidden = unplaced.length - MAX_UNPLACED_LINES;
-    paragraphs.push([
-      "Còn tiết chưa xếp:",
-      ...list(unplaced.slice(0, MAX_UNPLACED_LINES)),
-      ...(hidden > 0 ? [`và ${hidden} phân công khác.`] : []),
-    ]);
-  }
   if (effects.ending.length > 0) {
     paragraphs.push([
       `${effects.ending.length} phân công kết thúc giữa thời gian áp dụng, cần công bố bản mới khi đó:`,
@@ -59,6 +51,12 @@ export function publishQuestion(effects: PublishEffects): string {
   if (effects.movedSubstitutions > 0) {
     paragraphs.push([`${effects.movedSubstitutions} lượt dạy thay được giữ và chuyển sang bản mới.`]);
   }
+  if (effects.absentLessons.length > 0) {
+    paragraphs.push([
+      `${effects.absentLessons.length} tiết mới rơi vào lúc giáo viên nghỉ mà chưa có người dạy thay, cần phân công ở trang Dạy thay:`,
+      ...list(effects.absentLessons),
+    ]);
+  }
   if (effects.clashingSubstitutions.length > 0) {
     paragraphs.push([
       "Người dạy thay bị trùng tiết của chính mình trong bản mới, cần xếp lại ở trang Dạy thay:",
@@ -71,5 +69,8 @@ export function publishQuestion(effects: PublishEffects): string {
       ...list(effects.dutyConflicts),
     ]);
   }
+  // Có thể rất dài (bản còn trống) nên để cuối, không đẩy các hệ quả trên khuất đi. Liệt kê hết để danh
+  // sách đổi thì câu hỏi cũng đổi, lời đồng ý cũ không dùng lại được.
+  if (unplaced.length > 0) paragraphs.push(["Còn tiết chưa xếp:", ...list(unplaced)]);
   return paragraphs.map((lines) => lines.join("\n")).join("\n\n");
 }

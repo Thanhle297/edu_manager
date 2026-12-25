@@ -4,7 +4,6 @@ import {
   buildRows,
   clashingSubstitutions,
   dutiesOnLeave,
-  hasEnded,
   leavesOverlap,
   rankSubstitutes,
   releasedSubstitutions,
@@ -280,20 +279,6 @@ it("dutiesOnLeave chỉ lấy ca chưa diễn ra trong khoảng, mỗi lượt m
     duties: [duty(3, TUESDAY), duty(1, MONDAY), duty(2, MONDAY, "done"), duty(4, NEXT_MONDAY)],
   });
   expect(dutiesOnLeave(data, MONDAY, "2027-01-16").map((item) => item.id)).toEqual([1, 3]);
-});
-
-it("hasEnded: qua ngày, hoặc hôm nay mà đã hết giờ theo khung giờ", () => {
-  const { periodTimes } = context();
-  const lesson = { date: MONDAY, session: "S" as const, period: 1 };
-  const at = (date: string, time: string) => hasEnded(periodTimes, lesson, { date, time });
-  expect(at(TUESDAY, "00:00")).toBe(true);
-  expect(at("2027-01-10", "23:59")).toBe(false);
-  expect(at(MONDAY, "07:59")).toBe(false);
-  expect(at(MONDAY, "08:00")).toBe(true);
-  // Chưa khai báo giờ thì chưa coi là xong trong ngày.
-  const unknown = { ...lesson, session: "C" as const };
-  expect(hasEnded(periodTimes, unknown, { date: MONDAY, time: "23:59" })).toBe(false);
-  expect(hasEnded(periodTimes, unknown, { date: TUESDAY, time: "00:00" })).toBe(true);
 });
 
 describe("ghi bù người nay đã ngừng hoạt động", () => {

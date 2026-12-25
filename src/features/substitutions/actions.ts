@@ -9,12 +9,14 @@ import {
   affectedSlots,
   compareVietnameseNames,
   formatDate,
+  hasEnded,
+  isHoliday,
   leaveCovers,
   nameLookup,
   type Leave,
 } from "@/domain";
 import { ActionError, runAction, type ActionResult } from "@/lib/action";
-import { now, type SchoolMoment } from "@/lib/now";
+import { now } from "@/lib/now";
 import { today } from "@/lib/today";
 import { write } from "@/lib/usage";
 import { requireAdmin } from "@/server/authz";
@@ -24,7 +26,6 @@ import {
   clashingSubstitutions,
   compareLessons,
   dayContext,
-  hasEnded,
   holidayProblem,
   leavesOverlap,
   personLookup,
@@ -82,15 +83,33 @@ interface ReleasedRecords {
   ended: SubstitutionRecord[];
   /** Chưa diễn ra: xóa cùng lúc với việc sửa đơn. */
   upcoming: SubstitutionRecord[];
+  /** Rơi vào ngày trường nghỉ nên đang bị ẩn và không tính: giữ lại. */
+  onHoliday: SubstitutionRecord[];
 }
 
-function splitReleased(
+/** Các lượt dạy thay cho `staffId` không còn đơn nào phủ khi đơn nghỉ đổi từ `before` sang `after`. */
+function findReleased(
+  tx: DbExecutor,
   context: BoardContext,
-  released: readonly SubstitutionRecord[],
-  moment: SchoolMoment,
+  staffId: number,
+  before: readonly Leave[],
+  after: readonly Leave[],
 ): ReleasedRecords {
+  const moment = now();
+  const released = releasedSubstitutions(context.substitutions, staffId, before, after);
   const ended = released.filter((item) => hasEnded(context.periodTimes, item, moment));
-  return { ended, upcoming: released.filter((item) => !ended.includes(item)) };
+  // `context` không có lượt rơi vào ngày trường nghỉ nên phải đọc riêng.
+  const hidden = tx
+    .select()
+    .from(substitutions)
+    .where(eq(substitutions.absentStaffId, staffId))
+    .all()
+    .filter((item) => isHoliday(item.date, context.holidays));
+  return {
+    ended,
+    upcoming: released.filter((item) => !ended.includes(item)),
+    onHoliday: releasedSubstitutions(hidden, staffId, before, after),
+  };
 }
 
 /**
@@ -99,7 +118,12 @@ function splitReleased(
  */
 function askAbout(
   context: BoardContext,
-  { ended, upcoming, clashing }: ReleasedRecords & { clashing: SubstitutionRecord[] },
+  {
+    ended,
+    upcoming,
+    onHoliday,
+    clashing,
+  }: ReleasedRecords & { clashing: SubstitutionRecord[] },
   agreed: string | undefined,
 ): void {
   const groups: [records: SubstitutionRecord[], intro: (count: number) => string][] = [
@@ -107,6 +131,11 @@ function askAbout(
     [
       ended,
       (count) => `Giữ lại ${count} lượt dạy thay đã diễn ra (liên quan tính công) dù không còn đơn nghỉ`,
+    ],
+    [
+      onHoliday,
+      (count) =>
+        `Giữ lại ${count} lượt dạy thay rơi vào ngày trường nghỉ dù không còn đơn nghỉ, các lượt này không tính (sau này bỏ ngày nghỉ thì cần xem lại)`,
     ],
     [clashing, (count) => `Người nghỉ đang được phân dạy thay ${count} lượt, cần tìm người khác`],
   ];
@@ -200,22 +229,20 @@ export async function saveLeave(input: unknown): Promise<ActionResult> {
         .flatMap((item) => [item.fromDate, item.toDate])
         .sort();
       const context = load(tx, dates[0], dates[dates.length - 1]);
-      const released = current
-        ? releasedSubstitutions(
-            context.substitutions,
-            leave.staffId,
-            [current, ...others],
-            [leave, ...others],
-          )
-        : [];
+      const released = findReleased(
+        tx,
+        context,
+        leave.staffId,
+        current ? [current, ...others] : others,
+        [leave, ...others],
+      );
       // Lượt đã trùng với đơn cũ thì đã hỏi ở lần ghi trước.
       const clashing = clashingSubstitutions(context.substitutions, leave).filter(
         (item) => !current || !leaveCovers(current, item.date, item.session),
       );
-      const split = splitReleased(context, released, now());
-      askAbout(context, { ...split, clashing }, agreed);
+      askAbout(context, { ...released, clashing }, agreed);
 
-      deleteSubstitutions(tx, split.upcoming);
+      deleteSubstitutions(tx, released.upcoming);
       if (id === null) tx.insert(leaves).values(leave).run();
       else tx.update(leaves).set(leave).where(eq(leaves.id, id)).run();
     });
@@ -236,15 +263,9 @@ export async function deleteLeave(input: unknown): Promise<ActionResult> {
         .where(and(eq(leaves.staffId, current.staffId), ne(leaves.id, id)))
         .all();
       const context = load(tx, current.fromDate, current.toDate);
-      const released = releasedSubstitutions(
-        context.substitutions,
-        current.staffId,
-        [current],
-        others,
-      );
-      const split = splitReleased(context, released, now());
-      askAbout(context, { ...split, clashing: [] }, agreed);
-      deleteSubstitutions(tx, split.upcoming);
+      const released = findReleased(tx, context, current.staffId, [current], others);
+      askAbout(context, { ...released, clashing: [] }, agreed);
+      deleteSubstitutions(tx, released.upcoming);
       tx.delete(leaves).where(eq(leaves.id, id)).run();
     });
     return undefined;

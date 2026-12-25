@@ -110,7 +110,9 @@ export function AssignmentPage({ board, tab }: { board: AssignmentBoard; tab: Ta
                 Chép từ học kỳ 1
               </Button>
             ) : null}
-            <ExportButton href={`/api/export/${exportName}?semesterId=${semester.id}`} />
+            <ExportButton
+              href={`/api/export/${exportName}?semesterId=${semester.id}&ngay=${date}`}
+            />
             <PrintButton />
           </>
         }

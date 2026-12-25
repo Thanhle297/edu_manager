@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { loginAs } from "./helpers/auth";
 import { resetData } from "./helpers/data";
 
@@ -67,6 +67,15 @@ const trayItem = (page: Page, assignmentId: number) => {
 const status = (page: Page) => page.getByRole("region", { name: "Bản đang xem" }).getByRole("status");
 /** Đợi mọi thao tác đã được máy chủ trả lời. */
 const settled = (page: Page) => expect(page.getByText("Đang lưu...")).toHaveCount(0);
+
+const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
+
+/** Tiêu điểm phải ở lại sau khi trang nhận xong dữ liệu mới, chứ không chỉ thoáng qua. */
+async function expectFocusStays(page: Page, target: Locator) {
+  await expect(target).toBeFocused();
+  await page.waitForLoadState("networkidle");
+  await expect(target).toBeFocused();
+}
 
 async function duplicate(page: Page, source: string, name: string, date: string) {
   await page.goto(`${PATH}?ban=${versionId(source)}`);
@@ -509,6 +518,7 @@ test("công bố: hỏi lại khi còn thiếu tiết, chuyển và xóa đúng 
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Nháp B/ })).toContainText("Đã công bố");
   await expect(page.locator("button[data-cell]")).toHaveCount(0);
+  await expectFocusStays(page, heading(page, "Nháp B"));
 
   const target = slotsOf(draft).find(
     (slot) => slot.class_id === ofClass && key(slot) === key(kept),
@@ -525,6 +535,9 @@ test("công bố trùng ngày hỏi lại, thu hồi khi chưa có dạy thay, x
   await page.getByRole("button", { name: "Thu hồi công bố" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Thu hồi" }).click();
   await expect(page.getByText("đã có lượt dạy thay nên không thu hồi được")).toBeVisible();
+  // Không thu hồi được thì đóng hộp thoại là về lại nút đã bấm.
+  await page.getByRole("alertdialog").getByRole("button", { name: "Hủy" }).click();
+  await expect(page.getByRole("button", { name: "Thu hồi công bố" })).toBeFocused();
 
   // Nháp A tạo trước Nháp B, nay đặt cùng ngày thì vẫn phải thay thế được.
   query("UPDATE timetable_versions SET effective_from = '2027-01-18' WHERE name = 'Nháp A'");
@@ -539,11 +552,13 @@ test("công bố trùng ngày hỏi lại, thu hồi khi chưa có dạy thay, x
   await expect(page.getByRole("row", { name: /Nháp B/ })).toContainText("Đã bị thay thế");
   await expect(page).toHaveURL(new RegExp(`ban=${versionId("Nháp A")}`));
   expect(versionId("Nháp A")).toBeGreaterThan(versionId("Nháp B"));
+  await expectFocusStays(page, heading(page, "Nháp A"));
 
   await page.getByRole("button", { name: "Thu hồi công bố" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Thu hồi" }).click();
   await expect(page.getByRole("row", { name: /Nháp A/ })).toContainText("Bản nháp");
   await expect(page.locator("button[data-cell]").first()).toBeVisible();
+  await expectFocusStays(page, heading(page, "Nháp A"));
 
   const removed = versionId("Nháp A");
   await page.getByRole("button", { name: "Xóa bản nháp" }).click();
@@ -552,7 +567,153 @@ test("công bố trùng ngày hỏi lại, thu hồi khi chưa có dạy thay, x
   );
   await expect(page.getByRole("row", { name: /Nháp A/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: SEEDED })).toBeVisible();
+  await expectFocusStays(page, heading(page, SEEDED));
   expect(slotsOf(removed)).toHaveLength(0);
+});
+
+test("xóa bản duy nhất của học kỳ: tiêu điểm về nút tạo bản", async ({ page }) => {
+  await loginAs(page, "admin");
+  await page.goto(PATH);
+  // Học kỳ 1 chưa có bản nào.
+  await page.getByRole("combobox", { name: "Học kỳ" }).click();
+  await page.getByRole("option", { name: /Học kỳ 1/ }).click();
+  await expect(page.getByText("Học kỳ này chưa có bản thời khóa biểu nào")).toBeVisible();
+  const create = page.getByRole("button", { name: "Tạo bản trống" });
+  await create.click();
+  const dialog = page.getByRole("dialog", { name: "Tạo bản trống" });
+  await dialog.getByLabel("Tên bản").fill("Bản duy nhất");
+  await dialog.getByRole("button", { name: "Tạo" }).click();
+  await expect(heading(page, "Bản duy nhất")).toBeVisible();
+  await expectFocusStays(page, create);
+  await page.getByRole("button", { name: "Xóa bản nháp" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xóa" }).click();
+  await expect(page.getByText("Học kỳ này chưa có bản thời khóa biểu nào")).toBeVisible();
+  await expectFocusStays(page, create);
+});
+
+test("bỏ chọn: tiêu điểm về mục vừa chọn, không rơi về đầu trang", async ({ page }) => {
+  await loginAs(page, "admin");
+  const draft = await duplicate(page, SEEDED, "Nháp tiêu điểm", "2027-02-01");
+  const ofClass = classId("6A");
+  const own = slotsOf(draft).filter((slot) => slot.class_id === ofClass);
+  const [first, second] = own;
+  await page.goto(`${PATH}?ban=${draft}&xem=lop&lop=${ofClass}`);
+  const cancel = page.getByRole("button", { name: "Bỏ chọn" });
+
+  // Tiết đã xếp: bằng nút, bằng Enter và bằng Esc khi tiêu điểm đang ở nút.
+  for (const press of [
+    () => cancel.click(),
+    () => cancel.press("Enter"),
+    () => cancel.press("Escape"),
+    () => page.getByRole("button", { name: "Gỡ ra" }).press("Escape"),
+  ]) {
+    await gridCell(page, ofClass, first).click();
+    await expect(gridCell(page, ofClass, first)).toHaveAttribute("aria-pressed", "true");
+    await press();
+    await expect(cancel).toHaveCount(0);
+    await expect(gridCell(page, ofClass, first)).toBeFocused();
+  }
+  // Esc khi tiêu điểm đang ở ô khác thì để yên ở ô đó.
+  await gridCell(page, ofClass, first).click();
+  await gridCell(page, ofClass, second).press("Escape");
+  await expect(cancel).toHaveCount(0);
+  await expect(gridCell(page, ofClass, second)).toBeFocused();
+
+  // Phân công ở khay.
+  await gridCell(page, ofClass, first).click();
+  await page.getByRole("button", { name: "Gỡ ra" }).click();
+  await settled(page);
+  const item = trayItem(page, first.assignment_id);
+  await item.click();
+  await cancel.press("Enter");
+  await expect(item).toHaveAttribute("aria-pressed", "false");
+  await expect(item).toBeFocused();
+
+  // Chọn ở khay rồi sang lưới toàn trường (không có khay) thì về ô nhận Tab của lưới.
+  await item.click();
+  await page.getByRole("link", { name: "Toàn trường" }).click();
+  await expect(page.getByRole("grid", { name: "Thời khóa biểu toàn trường" })).toBeVisible();
+  await cancel.click();
+  await expect(cancel).toHaveCount(0);
+  await expect(page.locator('button[data-cell][tabindex="0"]')).toBeFocused();
+
+  // Ctrl+Z khi tiêu điểm đang ở nút sắp biến mất.
+  await page.getByRole("link", { name: "Theo lớp" }).click();
+  await gridCell(page, ofClass, second).click();
+  await cancel.press("Control+z");
+  await expect(cancel).toHaveCount(0);
+  await settled(page);
+  await expect(gridCell(page, ofClass, second)).toBeFocused();
+  query("DELETE FROM timetable_versions WHERE id = ?", draft);
+});
+
+test("công bố làm mất lượt dạy thay đã diễn ra thì bị từ chối; dùng ngày được gợi ý thì được", async ({
+  page,
+}) => {
+  await loginAs(page, "admin");
+  const draft = await duplicate(page, SEEDED, "Nháp ngày đã qua", "2027-01-11");
+  const ofClass = classId("7A");
+  const taught = slotsOf(versionId(SEEDED)).find(
+    (slot) => slot.class_id === ofClass && slot.weekday === 3,
+  )!;
+  substitute(taught, "2027-01-12");
+  await page.goto(`${PATH}?ban=${draft}&xem=lop&lop=${ofClass}`);
+  await gridCell(page, ofClass, taught).click();
+  await page.getByRole("button", { name: "Gỡ ra" }).click();
+  await settled(page);
+
+  const open = page.getByRole("button", { name: "Công bố", exact: true });
+  await open.click();
+  const refused = page.getByRole("dialog", { name: "Chưa công bố được" });
+  await expect(refused).toContainText("1 lượt dạy thay đã diễn ra không còn tiết tương ứng");
+  await expect(refused).toContainText(`12/01/2027, tiết ${taught.period}`);
+  await expect(refused).toContainText("Ngày hiệu lực sớm nhất dùng được là 13/01/2027");
+  await expect(refused.getByRole("button", { name: "Công bố" })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("mat-luot-da-day.png") });
+  await refused.getByRole("button", { name: "Đóng" }).first().click();
+  await expect(open).toBeFocused();
+  expect(query("SELECT slot_id FROM substitutions")).toEqual([{ slot_id: taught.id }]);
+
+  await page.getByRole("button", { name: "Sửa tên, ngày" }).click();
+  const form = page.getByRole("dialog", { name: "Sửa tên và ngày hiệu lực" });
+  await form.getByLabel("Áp dụng từ ngày").fill("2027-01-13");
+  await form.getByRole("button", { name: "Lưu" }).click();
+  await expect(form).toHaveCount(0);
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: 'Công bố "Nháp ngày đã qua"' });
+  await expect(dialog.getByRole("button", { name: "Công bố" })).toBeEnabled();
+  await expect(dialog).not.toContainText("lượt dạy thay");
+  await dialog.getByRole("button", { name: "Hủy" }).click();
+  query("DELETE FROM substitutions");
+  query("DELETE FROM timetable_versions WHERE id = ?", draft);
+});
+
+test("công bố: nêu tiết mới rơi vào ngày giáo viên nghỉ", async ({ page }) => {
+  await loginAs(page, "admin");
+  const draft = await duplicate(page, SEEDED, "Nháp có người nghỉ", "2027-01-18");
+  const slots = slotsOf(draft);
+  // Thứ Bảy cả trường không có tiết, nên chuyển tiết nào sang đó cũng được.
+  const [slot] = slots;
+  query(
+    "INSERT INTO leaves (staff_id, from_date, to_date) VALUES (?, '2027-01-18', '2027-01-23')",
+    slot.staff_id,
+  );
+  await page.goto(`${PATH}?ban=${draft}&xem=lop&lop=${slot.class_id}`);
+  await gridCell(page, slot.class_id, slot).click();
+  await gridCell(page, slot.class_id, SATURDAY).click();
+  await settled(page);
+  await page.getByRole("button", { name: "Công bố", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: 'Công bố "Nháp có người nghỉ"' });
+  await expect(dialog).toContainText(
+    /\n1 tiết mới rơi vào lúc giáo viên nghỉ mà chưa có người dạy thay/,
+  );
+  await expect(dialog).toContainText(
+    new RegExp(`- 23/01/2027, tiết 1 buổi sáng, lớp \\w+: ${lessonName(slot.assignment_id).teacher} nghỉ`),
+  );
+  await page.screenshot({ path: test.info().outputPath("tiet-moi-vao-ngay-nghi.png") });
+  await dialog.getByRole("button", { name: "Hủy" }).click();
+  query("DELETE FROM leaves");
+  query("DELETE FROM timetable_versions WHERE id = ?", draft);
 });
 
 test("tạo bản trống, xếp vài tiết liền nhau từ khay", async ({ page }) => {

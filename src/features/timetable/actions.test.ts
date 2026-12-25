@@ -5,6 +5,8 @@ import type { Db } from "@/db/client";
 import {
   boardingDuties,
   boardingShifts,
+  leaves,
+  periodTimes,
   schoolHolidays,
   semesters,
   substitutions,
@@ -17,6 +19,7 @@ import { cellKey, cellLabel, type TimetableCell } from "@/domain";
 import { ForbiddenError, requireAdmin } from "@/server/authz";
 import * as actions from "./actions";
 import { draftDigest, lessonOf } from "./change";
+import * as publishing from "./publish-actions";
 import { getSheetLoader, getTimetable, listVersions } from "./queries";
 import type { SlotChange } from "./schemas";
 
@@ -49,6 +52,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   delete process.env.E2E_TODAY;
+  delete process.env.E2E_NOW;
   vi.mocked(requireAdmin).mockReset();
   test.cleanup();
 });
@@ -76,14 +80,14 @@ async function digest(id: number) {
 }
 
 async function ask(id: number) {
-  const result = await actions.publishVersion({ id, expected: await digest(id), confirmed: null });
+  const result = await publishing.publishVersion({ id, expected: await digest(id), confirmed: null });
   if (result.ok) throw new Error("đáng lẽ phải hỏi lại");
   return result.fieldErrors?.confirm ?? `TỪ CHỐI: ${result.message}`;
 }
 
 async function publish(id: number) {
   const confirmed = await ask(id);
-  const result = await actions.publishVersion({ id, expected: await digest(id), confirmed });
+  const result = await publishing.publishVersion({ id, expected: await digest(id), confirmed });
   if (!result.ok) throw new Error(result.message);
   return result.data.id;
 }
@@ -238,7 +242,7 @@ describe("bản đã công bố", () => {
         expected: { name, effectiveFrom },
       }),
       await actions.deleteVersion({ id: published, expected: await digest(published) }),
-      await actions.publishVersion({
+      await publishing.publishVersion({
         id: published,
         expected: await digest(published),
         confirmed: null,
@@ -255,7 +259,7 @@ describe("bản đã công bố", () => {
   });
 
   it("chỉ thu hồi được khi chưa tới ngày hiệu lực và chưa có dạy thay", async () => {
-    expect(await actions.withdrawVersion({ id: published })).toMatchObject({
+    expect(await publishing.withdrawVersion({ id: published })).toMatchObject({
       ok: false,
       message: expect.stringContaining("đã đến ngày hiệu lực"),
     });
@@ -274,12 +278,12 @@ describe("bản đã công bố", () => {
       })
       .returning()
       .get();
-    expect(await actions.withdrawVersion({ id })).toMatchObject({
+    expect(await publishing.withdrawVersion({ id })).toMatchObject({
       ok: false,
       message: expect.stringContaining("đã có lượt dạy thay"),
     });
     db.delete(substitutions).where(eq(substitutions.id, subId)).run();
-    expect(await actions.withdrawVersion({ id })).toMatchObject({ ok: true });
+    expect(await publishing.withdrawVersion({ id })).toMatchObject({ ok: true });
     expect(versionRow(id)?.status).toBe("draft");
   });
 });
@@ -307,7 +311,7 @@ describe("sửa và xóa bản nháp", () => {
       actions.updateVersion({ id: draft, name, effectiveFrom: seen.effectiveFrom, expected: seen });
     expect(await rename("Nháp A")).toMatchObject({ ok: true });
     expect(await rename("Nháp B")).toMatchObject({ ok: false });
-    for (const action of [actions.deleteVersion, actions.publishVersion]) {
+    for (const action of [actions.deleteVersion, publishing.publishVersion]) {
       expect(await action({ id: draft, expected, confirmed: null })).toMatchObject({
         ok: false,
         message: expect.stringContaining("vừa được người khác thay đổi"),
@@ -322,12 +326,42 @@ describe("sửa và xóa bản nháp", () => {
 });
 
 describe("công bố", () => {
+  it("nhiều tiết chưa xếp: dòng cuối danh sách đổi mà số dòng giữ nguyên thì phải hỏi lại", async () => {
+    const { semesterId } = versionRow(draft)!;
+    const created = await actions.createVersion({
+      semesterId,
+      name: "Trống",
+      effectiveFrom: "2027-01-18",
+    });
+    const id = created.ok ? created.data.id : 0;
+    const before = await ask(id);
+    const lines = before.split("\n").filter((line) => line.includes("chưa xếp ("));
+    expect(lines.length).toBeGreaterThan(50);
+
+    // Phân công nằm cuối danh sách được giao thêm tiết.
+    const last = (await getTimetable(id))!.assignments.at(-1)!;
+    db.update(teachingAssignments)
+      .set({ periodsPerWeek: last.periodsPerWeek + 1 })
+      .where(eq(teachingAssignments.id, last.id))
+      .run();
+    const result = await publishing.publishVersion({
+      id,
+      expected: await digest(id),
+      confirmed: before,
+    });
+    if (result.ok) throw new Error("đáng lẽ phải hỏi lại");
+    const after = result.fieldErrors!.confirm.split("\n");
+    expect(after).toHaveLength(before.split("\n").length);
+    expect(after.at(-1)).not.toBe(lines.at(-1));
+    expect(versionRow(id)?.status).toBe("draft");
+  });
+
   it("chưa đồng ý hoặc đồng ý với câu hỏi cũ thì không ghi gì", async () => {
     const question = await ask(draft);
     expect(question).not.toContain("chưa xếp");
     expect(versionRow(draft)?.status).toBe("draft");
     await change({ kind: "remove", lesson: lessonOf(slotsOf(draft)[0]) });
-    const result = await actions.publishVersion({
+    const result = await publishing.publishVersion({
       id: draft,
       expected: await digest(draft),
       confirmed: question,
@@ -469,6 +503,290 @@ describe("công bố", () => {
     expect(subRow(past.row.id)?.slotId).toBe(past.slot.id);
   });
 
+  /** Ghi thẳng ngày hiệu lực của bản nháp, như khi người dùng sửa ngày. */
+  const moveDraft = (effectiveFrom: string, id = draft) =>
+    db.update(timetableVersions).set({ effectiveFrom }).where(eq(timetableVersions.id, id)).run();
+  const SUGGESTED = /Ngày hiệu lực sớm nhất dùng được là (\d{2})\/(\d{2})\/(\d{4})/;
+  const suggestedDate = (answer: string) => {
+    const [, day, month, year] = SUGGESTED.exec(answer)!;
+    return `${year}-${month}-${day}`;
+  };
+
+  describe("lượt dạy thay đã diễn ra", () => {
+    it("không còn tiết tương ứng thì từ chối, nêu lượt đó và ngày sớm nhất công bố được", async () => {
+      // Hôm nay là thứ Tư 13/01. Bản mới bỏ tiết của lượt thứ Ba và lượt thứ Năm, giữ tiết của lượt thứ Hai.
+      const kept = substitute("2027-01-11", 2);
+      const taught = substitute("2027-01-12", 3);
+      const upcoming = substitute("2027-01-14", 5);
+      moveDraft("2027-01-11");
+      for (const { slot } of [taught, upcoming]) {
+        await change({ kind: "remove", lesson: lessonOf(slot) });
+      }
+      const answer = await ask(draft);
+      expect(answer).toMatch(/^TỪ CHỐI: 1 lượt dạy thay đã diễn ra không còn tiết tương ứng/);
+      expect(answer).toContain("- 12/01/2027, tiết");
+      expect(answer).not.toContain("- 14/01/2027");
+      expect(suggestedDate(answer)).toBe("2027-01-13");
+      expect(versionRow(draft)?.status).toBe("draft");
+      expect(subRow(taught.row.id)?.slotId).toBe(taught.slot.id);
+
+      // Xếp lại tiết đó thì lượt đã diễn ra được chuyển sang bản mới như thường.
+      await change({ kind: "place", lesson: lessonOf(taught.slot) });
+      const question = await ask(draft);
+      expect(question).toContain("2 lượt dạy thay được giữ");
+      expect(question).toContain("1 lượt dạy thay không còn tiết tương ứng trong bản mới nên SẼ BỊ XÓA");
+      await change({ kind: "remove", lesson: lessonOf(taught.slot) });
+
+      // Dùng đúng ngày gợi ý thì công bố được, lượt cũ không bị đụng tới.
+      moveDraft("2027-01-13");
+      expect(await ask(draft)).toContain("SẼ BỊ XÓA:\n- 14/01/2027");
+      await publish(draft);
+      expect(subRow(kept.row.id)?.slotId).toBe(kept.slot.id);
+      expect(subRow(taught.row.id)?.slotId).toBe(taught.slot.id);
+      expect(subRow(upcoming.row.id)).toBeUndefined();
+    });
+
+    it("ngày gợi ý không rơi vào chỗ bản này lại thay một bản khác có lượt đã diễn ra", async () => {
+      // Bản khác áp dụng từ 14/01 có lượt dạy thay ngày 15/01 mà bản nháp cũng không còn tiết đó.
+      const early = substitute("2027-01-12", 3);
+      const other = await duplicate("Từ 14/01", "2027-01-14");
+      await publish(other);
+      const slot = slotsOf(other).find((item) => item.weekday === 6)!;
+      const busy = new Set(
+        slotsOf(other).filter((item) => cellKey(item) === cellKey(slot)).map((item) => item.staffId),
+      );
+      db.insert(substitutions)
+        .values({
+          date: "2027-01-15",
+          slotId: slot.id,
+          session: slot.session,
+          period: slot.period,
+          absentStaffId: slot.staffId,
+          substituteStaffId: slotsOf(other).find((item) => !busy.has(item.staffId))!.staffId,
+        })
+        .run();
+      process.env.E2E_TODAY = "2027-01-20";
+      await change({ kind: "remove", lesson: lessonOf(early.slot) });
+      await change({ kind: "remove", lesson: lessonOf(slot) });
+
+      // 13/01: bản nháp chỉ áp dụng đúng một ngày, trước bản kia.
+      moveDraft("2027-01-12");
+      expect(suggestedDate(await ask(draft))).toBe("2027-01-13");
+      moveDraft("2027-01-13");
+      expect(await ask(draft)).not.toMatch(/^TỪ CHỐI/);
+
+      // Thêm lượt đã diễn ra ngày 13/01 thì 14/01 và 15/01 đều vướng lượt của bản kia.
+      const wednesday = substitute("2027-01-13", 4);
+      await change({ kind: "remove", lesson: lessonOf(wednesday.slot) });
+      moveDraft("2027-01-12");
+      const answer = await ask(draft);
+      expect(answer).toMatch(/^TỪ CHỐI: 2 lượt/);
+      expect(answer).not.toContain("- 15/01/2027");
+      expect(suggestedDate(answer)).toBe("2027-01-16");
+      for (const date of ["2027-01-14", "2027-01-15"]) {
+        moveDraft(date);
+        expect(await ask(draft)).toContain("- 15/01/2027");
+      }
+      moveDraft("2027-01-16");
+      expect(await ask(draft)).not.toMatch(/^TỪ CHỐI/);
+    });
+
+    it("ngày gợi ý còn lỗi khác thì nói rõ lỗi, không nói là dùng được", async () => {
+      const { slot } = substitute("2027-01-12", 3);
+      moveDraft("2027-01-11");
+      await change({ kind: "remove", lesson: lessonOf(slot) });
+      // Phân công này còn hiệu lực vào ngày 11/01 nhưng không còn vào ngày 13/01.
+      const { assignmentId } = slotsOf(draft).find(
+        (item) => item.assignmentId !== slot.assignmentId,
+      )!;
+      const setEnd = (toDate: string | null) =>
+        db
+          .update(teachingAssignments)
+          .set({ toDate })
+          .where(eq(teachingAssignments.id, assignmentId))
+          .run();
+      setEnd("2027-01-12");
+      const answer = await ask(draft);
+      expect(answer).toMatch(/^TỪ CHỐI: 1 lượt dạy thay đã diễn ra/);
+      expect(answer).not.toMatch(SUGGESTED);
+      expect(answer).toContain("sớm nhất là 13/01/2027: từ ngày đó không còn vướng lượt dạy thay");
+      const [, problem] = answer.split("nhưng còn phải sửa các lỗi sau:\n");
+      expect(problem).toContain("phân công đã kết thúc ngày 12/01/2027, trước ngày áp dụng 13/01/2027");
+
+      // Đặt đúng ngày đó thì gặp đúng các lỗi đã nêu; sửa xong thì công bố được.
+      moveDraft("2027-01-13");
+      expect(await ask(draft)).toBe(
+        `TỪ CHỐI: Phải sửa các lỗi sau rồi mới công bố được:\n${problem}`,
+      );
+      setEnd(null);
+      await publish(draft);
+      expect(versionRow(draft)?.status).toBe("published");
+    });
+
+    it("bản phải ghi lại thành dòng mới (trùng ngày bản khác) vẫn nêu đúng lỗi của ngày gợi ý", async () => {
+      await publish(await duplicate("Tạo sau", "2027-01-11"));
+      const { slot } = substitute("2027-01-12", 3);
+      moveDraft("2027-01-11");
+      await change({ kind: "remove", lesson: lessonOf(slot) });
+      const { assignmentId } = slotsOf(draft).find(
+        (item) => item.assignmentId !== slot.assignmentId,
+      )!;
+      db.update(teachingAssignments)
+        .set({ toDate: "2027-01-12" })
+        .where(eq(teachingAssignments.id, assignmentId))
+        .run();
+      expect(await ask(draft)).toContain("phân công đã kết thúc ngày 12/01/2027");
+    });
+
+    it("hôm nay: tính theo giờ hết tiết", async () => {
+      const { slot } = substitute("2027-01-13", 4);
+      const end = db
+        .select()
+        .from(periodTimes)
+        .where(and(eq(periodTimes.session, slot.session), eq(periodTimes.period, slot.period)))
+        .get()!.endTime;
+      moveDraft("2027-01-13");
+      await change({ kind: "remove", lesson: lessonOf(slot) });
+      process.env.E2E_NOW = "07:00";
+      expect(await ask(draft)).toContain("SẼ BỊ XÓA");
+      process.env.E2E_NOW = end;
+      expect(suggestedDate(await ask(draft))).toBe("2027-01-14");
+    });
+
+    it("ngày cuối học kỳ thì nói không còn ngày nào dùng được", async () => {
+      // Thứ Bảy 22/05/2027 là ngày cuối học kỳ; thứ Bảy không có tiết nên thêm một tiết vào cả hai bản.
+      const slot = slotsOf(published).find((item) => item.weekday === 6)!;
+      const saturday = { ...lessonOf(slot).cell, weekday: 7 };
+      db.update(timetableSlots).set({ weekday: 7 }).where(eq(timetableSlots.id, slot.id)).run();
+      const helper = slotsOf(published).find((item) => item.staffId !== slot.staffId)!.staffId;
+      db.insert(substitutions)
+        .values({
+          date: "2027-05-22",
+          slotId: slot.id,
+          session: saturday.session,
+          period: saturday.period,
+          absentStaffId: slot.staffId,
+          substituteStaffId: helper,
+        })
+        .run();
+      process.env.E2E_TODAY = "2027-05-23";
+      const answer = await ask(draft);
+      expect(answer).toMatch(/^TỪ CHỐI/);
+      expect(answer).toContain("Không còn ngày hiệu lực nào trong học kỳ dùng được");
+      expect(answer).not.toMatch(SUGGESTED);
+    });
+
+    it("rơi vào ngày trường nghỉ thì không tính là đã diễn ra: hỏi lại rồi xóa", async () => {
+      const { slot, row } = substitute("2027-01-12", 3);
+      const { schoolYearId } = db.select().from(semesters).get()!;
+      const day = { fromDate: "2027-01-12", toDate: "2027-01-12" };
+      db.insert(schoolHolidays).values({ schoolYearId, name: "Hội thao", ...day }).run();
+      moveDraft("2027-01-11");
+      await change({ kind: "remove", lesson: lessonOf(slot) });
+      expect(await ask(draft)).toContain("SẼ BỊ XÓA:\n- 12/01/2027");
+      await publish(draft);
+      expect(subRow(row.id)).toBeUndefined();
+    });
+  });
+
+  it("nêu tiết mới rơi vào lúc GV nghỉ mà chưa có người dạy thay, không nêu tiết vốn đã có", async () => {
+    // Thứ Hai 18/01 GV này nghỉ. Bản mới chuyển một tiết thứ Ba của họ sang chiều thứ Hai.
+    const slots = slotsOf(draft);
+    const free = (staffId: number, classId: number, cell: TimetableCell) =>
+      !slots.some(
+        (slot) =>
+          cellKey(slot) === cellKey(cell) && (slot.staffId === staffId || slot.classId === classId),
+      );
+    const afternoon = { weekday: 2, session: "C" as const, period: 4 };
+    const mover = slots.find(
+      (slot) =>
+        slot.weekday === 3 &&
+        free(slot.staffId, slot.classId, afternoon) &&
+        slots.some((other) => other.weekday === 2 && other.staffId === slot.staffId),
+    )!;
+    const { staffId } = mover;
+    const mondays = slots.filter((slot) => slot.weekday === 2 && slot.staffId === staffId);
+    db.insert(leaves).values({ staffId, fromDate: "2027-01-11", toDate: "2027-01-18" }).run();
+    expect(await ask(draft)).not.toContain("tiết mới rơi vào lúc giáo viên nghỉ");
+
+    expect(await change({ kind: "move", lesson: lessonOf(mover), to: afternoon })).toMatchObject({
+      ok: true,
+    });
+    const question = await ask(draft);
+    expect(question).toMatch(/^1 tiết mới rơi vào lúc giáo viên nghỉ mà chưa có người dạy thay/m);
+    expect(question).toMatch(/- 18\/01\/2027, tiết 4 buổi chiều, lớp \w+: .+ nghỉ/);
+
+    // Áp dụng từ ngày đã qua: chỉ xét từ hôm nay (13/01), nên thứ Hai 11/01 không nêu.
+    moveDraft("2027-01-11");
+    expect(await ask(draft)).toMatch(/^1 tiết mới rơi vào lúc giáo viên nghỉ/m);
+
+    // Chưa có bản nào áp dụng thì tiết nào cũng là mới, trừ tiết đã có người dạy thay.
+    moveDraft("2027-01-18");
+    await publish(draft);
+    const added = slotsOf(draft).find(
+      (slot) => slot.staffId === staffId && cellKey(slot) === cellKey(afternoon),
+    )!;
+    const again = await duplicate("Bản nữa", "2027-01-18", draft);
+    expect(await ask(again)).not.toContain("tiết mới rơi vào lúc giáo viên nghỉ");
+    db.update(timetableVersions).set({ status: "draft" }).run();
+    const count = async () => Number(/^(\d+) tiết mới rơi vào/m.exec(await ask(again))?.[1]);
+    expect(await count()).toBe(mondays.length + 1);
+    db.insert(substitutions)
+      .values({
+        date: "2027-01-18",
+        slotId: added.id,
+        session: added.session,
+        period: added.period,
+        absentStaffId: staffId,
+        substituteStaffId: slots.find((slot) => slot.staffId !== staffId)!.staffId,
+      })
+      .run();
+    expect(await count()).toBe(mondays.length);
+
+    // Hôm đó trường nghỉ thì không có tiết nào.
+    const { schoolYearId } = db.select().from(semesters).get()!;
+    const day = { fromDate: "2027-01-18", toDate: "2027-01-18" };
+    db.insert(schoolHolidays).values({ schoolYearId, name: "Hội thao", ...day }).run();
+    expect(await ask(again)).not.toContain("tiết mới rơi vào lúc giáo viên nghỉ");
+  });
+
+  it("tiết mới của hôm nay rơi vào lúc GV nghỉ: chỉ nêu tiết chưa hết giờ", async () => {
+    // Hôm nay là thứ Tư. Chuyển hai tiết ngày khác của một phân công sang chiều thứ Tư.
+    const slots = slotsOf(draft).filter((slot) => slot.weekday !== 4);
+    const cells: TimetableCell[] = [
+      { weekday: 4, session: "C", period: 3 },
+      { weekday: 4, session: "C", period: 4 },
+    ];
+    const sameAssignment = (slot: (typeof slots)[number]) =>
+      slots.filter((item) => item.assignmentId === slot.assignmentId);
+    const mover = slots.find((slot) => sameAssignment(slot).length >= 2)!;
+    const pair = sameAssignment(mover).slice(0, 2);
+    for (const [index, slot] of pair.entries()) {
+      expect(await change({ kind: "move", lesson: lessonOf(slot), to: cells[index] })).toMatchObject({
+        ok: true,
+      });
+    }
+    const today = { fromDate: "2027-01-13", toDate: "2027-01-13" };
+    db.insert(leaves).values({ staffId: mover.staffId, ...today }).run();
+    moveDraft("2027-01-13");
+    const lines = async () =>
+      (await ask(draft))
+        .split("\n")
+        .filter((line) => /^- 13\/01\/2027, tiết .* nghỉ$/.test(line));
+    const endOf = (period: number) =>
+      db
+        .select()
+        .from(periodTimes)
+        .where(and(eq(periodTimes.session, "C"), eq(periodTimes.period, period)))
+        .get()!.endTime;
+    process.env.E2E_NOW = "07:00";
+    expect(await lines()).toHaveLength(2);
+    process.env.E2E_NOW = endOf(3);
+    expect(await lines()).toEqual([expect.stringContaining("tiết 4 buổi chiều")]);
+    process.env.E2E_NOW = endOf(4);
+    expect(await lines()).toEqual([]);
+  });
+
   it("chỉ xét các ngày bản mới áp dụng, không lấn sang bản công bố sau đó", async () => {
     const later = await duplicate("Từ 25/01", "2027-01-25");
     await publish(later);
@@ -560,7 +878,7 @@ describe("công bố", () => {
 describe("quyền", () => {
   it("GV bị từ chối ở mọi action và query", async () => {
     vi.mocked(requireAdmin).mockRejectedValue(new ForbiddenError("Cấm."));
-    for (const action of Object.values(actions)) {
+    for (const action of [...Object.values(actions), ...Object.values(publishing)]) {
       expect(await action({})).toEqual({ ok: false, message: "Cấm." });
     }
     for (const query of [getSheetLoader, () => getTimetable(1), () => listVersions(1)]) {

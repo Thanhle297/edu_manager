@@ -66,7 +66,7 @@ test("lưới theo lớp và bảng theo giáo viên hiện đúng số tiết; 
   await expect(cell(page, "6A|Toán")).toContainText("4t");
   await expect(page.getByRole("link", { name: "Xuất Excel" })).toHaveAttribute(
     "href",
-    /\/api\/export\/phan-cong\?semesterId=\d+/,
+    /\/api\/export\/phan-cong\?semesterId=\d+&ngay=2027-01-13$/,
   );
   await shot(page, "luoi");
 
@@ -77,7 +77,7 @@ test("lưới theo lớp và bảng theo giáo viên hiện đúng số tiết; 
   await expect(teacherRow(page, "GV03")).toContainText("chênh +68");
   await expect(page.getByRole("link", { name: "Xuất Excel" })).toHaveAttribute(
     "href",
-    /\/api\/export\/tong-hop-tiet\?semesterId=\d+/,
+    /\/api\/export\/tong-hop-tiet\?semesterId=\d+&ngay=2027-01-13$/,
   );
   await shot(page, "giao-vien");
 
@@ -185,6 +185,11 @@ test("ô xem tại ngày: gõ bằng bàn phím không mất tiêu điểm, Ente
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`ngay=${DATE}`));
   await expect(page.getByText("Số liệu tại ngày 25/01/2027")).toBeVisible();
+  // File xuất ra theo đúng ngày đang xem.
+  await expect(page.getByRole("link", { name: "Xuất Excel" })).toHaveAttribute(
+    "href",
+    new RegExp(`/api/export/phan-cong\\?semesterId=\\d+&ngay=${DATE}$`),
+  );
   await expect(input).toBeFocused();
 });
 
@@ -242,6 +247,77 @@ test("đổi giáo viên từ ngày: trước ngày đó người cũ, từ ngà
       DATE,
     )[0].total,
   ).toBe(1);
+});
+
+test("giao cho người đang dạy cùng lớp-môn: gộp thành một phân công, một bản nháp công bố được", async ({
+  page,
+}) => {
+  // KHTN lớp 9A: GV10 dạy 1 tiết, GV11 dạy 1 tiết, GV12 dạy 2 tiết.
+  const date = "2027-02-22";
+  const slots = (version: number) =>
+    query<{ code: string; weekday: number; session: string; period: number }>(
+      `SELECT p.code, s.weekday, s.session, s.period FROM timetable_slots s
+       JOIN staff p ON p.id = s.staff_id AND p.code IN ('GV10', 'GV11')
+       JOIN classes c ON c.id = s.class_id AND c.name = '9A'
+       JOIN teaching_assignments a ON a.id = s.assignment_id
+       JOIN subjects m ON m.id = a.subject_id AND m.code = 'KHTN'
+       WHERE s.version_id = ? ORDER BY s.weekday, s.session, s.period`,
+      version,
+    );
+  const [{ id: published }] = query<{ id: number }>(
+    "SELECT id FROM timetable_versions WHERE status = 'published' ORDER BY effective_from DESC, id DESC LIMIT 1",
+  );
+  // GV11 không được bận lớp khác vào đúng tiết sắp nhận.
+  for (const slot of slots(published).filter((item) => item.code === "GV10")) {
+    query(
+      `DELETE FROM timetable_slots WHERE version_id = ? AND weekday = ? AND session = ? AND period = ?
+       AND staff_id = (SELECT id FROM staff WHERE code = 'GV11')`,
+      published,
+      slot.weekday,
+      slot.session,
+      slot.period,
+    );
+  }
+
+  await page.goto(`${PATH}?ngay=${date}`);
+  await cell(page, "9A|KHTN").click();
+  await page.getByRole("button", { name: `Đổi giáo viên từ ngày, thay ${nameOf("GV10")}` }).click();
+  const form = page.getByRole("dialog", { name: /^Đổi giáo viên từ ngày: Khoa học tự nhiên lớp 9A/ });
+  await form.getByLabel("Đổi từ ngày").fill(date);
+  await choose(page, "Giáo viên mới", nameOf("GV11"));
+  await form.getByRole("button", { name: "Tiếp tục" }).click();
+  const confirm = page.getByRole("dialog", { name: "Xác nhận thay đổi" });
+  await expect(confirm).toContainText("gộp thành một phân công");
+  await expect(confirm).toContainText(
+    `${nameOf("GV11")} đang dạy 1 tiết, nhận thêm 1 tiết, thành 2 tiết/tuần`,
+  );
+  await expect(confirm).not.toContainText("phải để trống");
+  await shot(page, "cau-hoi-gop");
+  await confirm.getByRole("button", { name: "Đổi giáo viên" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Bản nháp" })).toContainText("đã được tạo");
+  // Hộp thoại của ô vẫn mở, đóng lại để xem lưới.
+  await page.keyboard.press("Escape");
+  await expect(cell(page, "9A|KHTN")).toContainText(nameOf("GV11"));
+  await expect(cell(page, "9A|KHTN")).toContainText("2t");
+  await expect(cell(page, "9A|KHTN")).not.toContainText(nameOf("GV10"));
+  await expect(cell(page, "9A|KHTN")).not.toContainText(/Thiếu|Thừa/);
+  await shot(page, "luoi-sau-khi-gop");
+
+  const [draft] = query<{ id: number; name: string }>(
+    "SELECT id, name FROM timetable_versions WHERE status = 'draft'",
+  );
+  const before = slots(published).map((slot) => ({ ...slot, code: "GV11" }));
+  expect(before).toHaveLength(2);
+  expect(slots(draft.id)).toEqual(before);
+  await page.goto(`/thoi-khoa-bieu?ban=${draft.id}`);
+  await page.getByRole("button", { name: "Công bố" }).click();
+  const publish = page.getByRole("dialog", { name: `Công bố "${draft.name}"` });
+  await publish.getByRole("button", { name: "Công bố" }).click();
+  await expect(publish).toHaveCount(0);
+  expect(
+    query("SELECT status FROM timetable_versions WHERE id = ?", draft.id),
+  ).toEqual([{ status: "published" }]);
 });
 
 test("đổi nhiều lớp của một giáo viên cho hai người trong một lần", async ({ page }) => {

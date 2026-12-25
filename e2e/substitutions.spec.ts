@@ -400,11 +400,19 @@ test("ngày trường nghỉ: nêu tên thay cho tiết, không phân được, 
   await expect(summary).toHaveText(before!);
   await expect(line(page, LESSON)).toContainText(HA);
 
-  // Xóa đơn nghỉ khi lượt dạy thay rơi vào ngày nghỉ: không hỏi và không xóa lượt đó.
+  // Xóa đơn nghỉ khi lượt dạy thay rơi vào ngày nghỉ: hỏi lại, nêu số lượt được giữ và không xóa lượt đó.
   addHoliday();
   await page.goto("/day-thay");
   await page.getByRole("button", { name: new RegExp(`^Xóa đơn nghỉ của ${DUC}`) }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Xóa" }).click();
+  const question = page.getByRole("alertdialog");
+  await question.getByRole("button", { name: "Xóa" }).click();
+  const kept = question.getByRole("alert");
+  await expect(kept).toContainText("Giữ lại 2 lượt dạy thay rơi vào ngày trường nghỉ");
+  await expect(kept).toContainText("các lượt này không tính");
+  await expect(kept).toContainText(LESSON);
+  expect(leaveRows()).toHaveLength(2);
+  await page.screenshot({ path: test.info().outputPath("xoa-don-trong-ngay-nghi.png") });
+  await question.getByRole("button", { name: "Xóa" }).click();
   await expect(page.getByText("Đã xóa đơn nghỉ.")).toBeVisible();
   expect(leaveRows()).toEqual([`GV15 ${THU} ${THU} S`]);
   expect(assigned()).toEqual(records);
