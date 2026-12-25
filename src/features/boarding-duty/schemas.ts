@@ -15,12 +15,6 @@ export function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat("vi-VN").format(amount)} đ`;
 }
 
-/** Chỉ nhận năm 2000-2100 từ URL, để phép cộng ngày, tháng không ra ngoài khoảng hỗ trợ. */
-export function inSupportedYears(value: string): boolean {
-  const year = Number(value.slice(0, 4));
-  return year >= 2000 && year <= 2100;
-}
-
 const id = z.number().int().positive();
 const date = z.string().refine(isValidDate, "Ngày không hợp lệ.");
 /** Lịch trực chỉ xếp từ thứ Hai đến thứ Bảy. */

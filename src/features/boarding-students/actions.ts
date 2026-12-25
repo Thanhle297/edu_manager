@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { addDays, effectiveEnrollments, formatDate } from "@/domain";
 import { ActionError, runAction, type ActionResult } from "@/lib/action";
+import { isSupportedDate } from "@/lib/dates-input";
 import { getSelectedSemester } from "@/lib/semester";
 import { today } from "@/lib/today";
 import { canMarkAttendance, ForbiddenError, requireAdmin, requireStaff } from "@/server/authz";
@@ -26,7 +27,6 @@ import {
   attendanceSchema,
   enrollmentSchema,
   idSchema,
-  isSupportedDate,
   MAX_IMPORT_BYTES,
   studentSchema,
   type AttendanceValues,

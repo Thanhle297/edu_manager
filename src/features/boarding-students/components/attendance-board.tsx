@@ -8,12 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useHydrated } from "@/components/use-hydrated";
 import { addDays, formatDate, weekdayLabel, weekdayOf, type AttendanceStatus } from "@/domain";
+import { isSupportedDate } from "@/lib/dates-input";
 import { cn } from "@/lib/utils";
 
 import { saveAdminAttendance, saveStaffAttendance } from "../actions";
 import { nextStatus } from "../attendance-rules";
 import type { AttendanceBoardData, AttendanceStudent } from "../queries";
-import { ATTENDANCE_LABELS, isSupportedDate } from "../schemas";
+import { ATTENDANCE_LABELS } from "../schemas";
 import { NativeSelect } from "./native-select";
 
 type GroupBy = "class" | "meal" | "sleep";

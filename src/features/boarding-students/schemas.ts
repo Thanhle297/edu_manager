@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { isValidDate, type AttendanceStatus } from "@/domain";
+import type { AttendanceStatus } from "@/domain";
+import { isSupportedDate } from "@/lib/dates-input";
 
 export const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = {
   present: "Có mặt",
@@ -19,11 +20,6 @@ export const MAX_IMPORT_ROWS = 2000;
 export const IMPORT_PATH = "/ban-tru/hoc-sinh/nhap";
 
 const id = z.number().int().positive();
-/** Chỉ nhận năm 2000-2100, để phép cộng ngày không ra ngoài khoảng hỗ trợ. */
-export function isSupportedDate(value: string): boolean {
-  return isValidDate(value) && value >= "2000-01-01" && value <= "2100-12-31";
-}
-
 const date = z.string().refine(isSupportedDate, "Ngày không hợp lệ.");
 const optionalDate = z
   .string()

@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { AttendanceBoard } from "@/features/boarding-students/components/attendance-board";
 import { MealReport } from "@/features/boarding-students/components/meal-report";
 import { getAdminAttendance, getMealReport } from "@/features/boarding-students/queries";
-import { isSupportedDate } from "@/features/boarding-students/schemas";
+import { isSupportedDate } from "@/lib/dates-input";
 import { requireAdminPage } from "@/lib/page-guard";
 import { today } from "@/lib/today";
 
@@ -18,7 +18,7 @@ export default async function AttendancePage({
 }) {
   await requireAdminPage();
   const { ngay } = await searchParams;
-  const date = typeof ngay === "string" && isSupportedDate(ngay) ? ngay : today();
+  const date = isSupportedDate(ngay) ? ngay : today();
   const [board, report] = await Promise.all([getAdminAttendance(date), getMealReport(date)]);
   return (
     <>

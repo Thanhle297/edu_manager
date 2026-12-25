@@ -2,6 +2,25 @@
 
 Trạng thái: ĐÃ DUYỆT (25/12/2026)
 
+## Tiến độ (cập nhật 25/12/2026)
+Đã xong, đã review và commit: T1, T2, T3, T4, T5, T7, T8, T9, T10. Còn lại: T6, T11, T12, T13.
+
+**Chờ chủ dự án quyết trước khi làm T6:**
+- Thêm ngày bắt đầu/kết thúc cho `teaching_assignments` để tính đúng khi đổi GV giữa học kỳ (khuyên làm). Chỗ lọc cho TKB: `loadAssignments` trong `src/features/timetable/queries.ts`.
+- Thêm danh mục ngày nghỉ của trường (lễ, Tết) để không tính tiết dạy, ca trực, suất ăn (khuyên làm).
+
+**T7 còn các điểm sửa thêm sau review (không chặn):**
+1. Chặn công bố khi làm mất lượt dạy thay đã diễn ra: chuyển `hasEnded` từ `features/substitutions/rules.ts` sang `@/domain`, ném `ActionError`, gợi ý ngày hiệu lực sớm nhất dùng được. Hiện mới chỉ hỏi lại.
+2. Tiêu điểm rơi về body sau "Bỏ chọn", công bố, thu hồi, xóa bản nháp.
+3. `timetable/queries.ts`: đọc phân công một lần cho cả học kỳ; dùng `activeVersion` thay vì viết lại quy tắc cùng ngày.
+4. `publish-question.ts`: dấu nhận biết câu hỏi phải đổi khi phần danh sách bị ẩn đổi; nêu thêm tiết mới rơi vào ngày GV nghỉ mà chưa có người dạy thay.
+5. Tách phần công bố khỏi `timetable/actions.ts`.
+
+**Ghi chú cho task sau:**
+- T11: dùng `getMealReport`, `getMonthlySummary` và `tally`, `getSubstitutionBoard`, `getTimetable` + `buildGrid`, `getPayReport`; không tính lại.
+- T12: "tiết chưa có người dạy thay" là `status !== "covered"`; `listMySubstitutions` cho trang GV; lịch GV cần query riêng với `requireStaff` và `activeVersion`.
+- T13: README phải dặn proxy ngược ghi đè `X-Forwarded-For`, đặt `NODE_ENV`, `DATABASE_PATH`, `BETTER_AUTH_URL`, không chạy `db:seed` trên máy chủ; thử nhập một file Excel thật của trường.
+
 ## Mục tiêu chung
 Trang web online cho một trường THCS. Ban giám hiệu (BGH, vai trò `admin`) quản lý phân công, thời khóa biểu, dạy thay, trực bán trú, học sinh bán trú. Giáo viên (vai trò `teacher`) đăng nhập xem lịch của mình.
 

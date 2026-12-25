@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 
-import { isValidDate } from "@/domain";
 import { DutyBoard } from "@/features/boarding-duty/components/duty-board";
 import { getWeekBoard } from "@/features/boarding-duty/queries";
-import { inSupportedYears } from "@/features/boarding-duty/schemas";
+import { isSupportedDate } from "@/lib/dates-input";
 import { requireAdminPage } from "@/lib/page-guard";
 import { today } from "@/lib/today";
 
@@ -16,7 +15,7 @@ export default async function DutyPage({
 }) {
   await requireAdminPage();
   const { tuan } = await searchParams;
-  const date = typeof tuan === "string" && isValidDate(tuan) && inSupportedYears(tuan) ? tuan : today();
+  const date = isSupportedDate(tuan) ? tuan : today();
   const board = await getWeekBoard(date);
   return <DutyBoard key={board.monday} board={board} />;
 }

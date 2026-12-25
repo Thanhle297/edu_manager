@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
 import { AttendanceBoard } from "@/features/boarding-students/components/attendance-board";
 import { getStaffAttendance } from "@/features/boarding-students/queries";
-import { isSupportedDate } from "@/features/boarding-students/schemas";
+import { isSupportedDate } from "@/lib/dates-input";
 import { requireStaffPage } from "@/lib/page-guard";
 import { today } from "@/lib/today";
 
@@ -16,7 +16,7 @@ export default async function TeacherAttendancePage({
 }) {
   await requireStaffPage();
   const { ngay } = await searchParams;
-  const date = typeof ngay === "string" && isSupportedDate(ngay) ? ngay : today();
+  const date = isSupportedDate(ngay) ? ngay : today();
   const { hasScope, ...board } = await getStaffAttendance(date);
   return (
     <>
