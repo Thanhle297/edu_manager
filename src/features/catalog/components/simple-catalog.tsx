@@ -15,6 +15,7 @@ export function SimpleCatalog<T extends { id: number }>({
   noun,
   nameOf,
   remove,
+  renderDelete,
   emptyMessage,
   renderForm,
 }: {
@@ -23,10 +24,13 @@ export function SimpleCatalog<T extends { id: number }>({
   /** Ví dụ "lớp", "môn". */
   noun: string;
   nameOf: (row: T) => string;
-  remove: (input: { id: number }) => Promise<ActionResult>;
   emptyMessage?: string;
   renderForm: (row: T | null, onClose: () => void) => React.ReactNode;
-}) {
+} & (
+  | { remove: (input: { id: number }) => Promise<ActionResult>; renderDelete?: undefined }
+  /** Tự vẽ hộp xóa khi cần hơn một câu xác nhận. */
+  | { remove?: undefined; renderDelete: (row: T, onClose: () => void) => React.ReactNode }
+)) {
   const [editing, setEditing] = useState<T | null | undefined>(undefined);
   const [deleting, setDeleting] = useState<T | null>(null);
 
@@ -54,7 +58,8 @@ export function SimpleCatalog<T extends { id: number }>({
         ]}
       />
       {editing === undefined ? null : renderForm(editing, () => setEditing(undefined))}
-      {deleting ? (
+      {deleting && renderDelete ? renderDelete(deleting, () => setDeleting(null)) : null}
+      {deleting && remove ? (
         <DeleteDialog
           title={`Xóa ${noun} ${nameOf(deleting)}?`}
           description="Chỉ xóa được mục chưa dùng ở nơi nào."

@@ -47,6 +47,11 @@ export function MealReport({ report }: { report: MealCounts }) {
           In
         </Button>
       </div>
+      {report.holiday !== null ? (
+        <p className="rounded-lg border p-3 text-sm font-medium">
+          Trường nghỉ ({report.holiday}): không nấu suất ăn.
+        </p>
+      ) : null}
       <div className="grid items-start gap-3 lg:grid-cols-2 print:grid-cols-2">
         <GroupTable title="Lớp" groups={report.byClass} total={report.total} />
         <div className="space-y-3">

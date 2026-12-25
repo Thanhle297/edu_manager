@@ -17,6 +17,7 @@ import {
 import {
   addDays,
   createDutyChecker,
+  holidayOn,
   monthRange,
   summarizeDutyPay,
   weekStart,
@@ -100,6 +101,8 @@ export interface WeekBoard {
   /** Thứ Hai đến thứ Bảy. */
   dates: string[];
   today: string;
+  /** Tên ngày nghỉ theo ngày; ngày thường không có mặt. */
+  holidays: Partial<Record<string, string>>;
   shifts: ShiftRow[];
   locations: LocationRow[];
   duties: BoardDuty[];
@@ -124,6 +127,12 @@ export async function getWeekBoard(date: string): Promise<WeekBoard> {
     monday,
     dates,
     today: today(),
+    holidays: Object.fromEntries(
+      dates.flatMap((date) => {
+        const holiday = holidayOn(date, context.holidays);
+        return holiday ? [[date, holiday.name]] : [];
+      }),
+    ),
     shifts: listShifts(),
     locations: listLocations(),
     duties: [...context.duties]
@@ -136,7 +145,11 @@ export async function getWeekBoard(date: string): Promise<WeekBoard> {
         fullName: names.get(duty.staffId) ?? "",
         status: duty.status,
         rateVndSnapshot: rates.get(duty.id) ?? null,
-        warnings: duty.status === "planned" ? check(duty).map((item) => item.message) : [],
+        // Ngày nghỉ đã ghi ở đầu cột, không lặp lại trên từng lượt.
+        warnings:
+          duty.status === "planned" && !holidayOn(duty.date, context.holidays)
+            ? check(duty).map((item) => item.message)
+            : [],
       })),
   };
 }
@@ -155,10 +168,14 @@ export async function getPayReport(month: string) {
     .from(staff)
     .all();
   const now = today();
+  const holidays = loadHolidays(getDb());
   return {
     summary: summarizeDutyPay(month, { duties, shifts, staff: people }),
     shifts: shifts.map(({ id, name }) => ({ id, name })),
     codes: Object.fromEntries(people.map((person) => [person.id, person.code])),
-    unconfirmed: duties.filter((duty) => duty.status === "planned" && duty.date < now).length,
+    // Lượt xếp trước khi có ngày nghỉ không cần xác nhận.
+    unconfirmed: duties.filter(
+      (duty) => duty.status === "planned" && duty.date < now && !holidayOn(duty.date, holidays),
+    ).length,
   };
 }

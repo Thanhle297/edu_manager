@@ -103,6 +103,25 @@ export const semesterSchema = z
   )
   .refine(endsAfterStart.check, endsAfterStart.params);
 
+export const holidaySchema = z
+  .object(
+    {
+      id: optionalId,
+      schoolYearId: id,
+      name: requiredText("tên ngày nghỉ"),
+      fromDate: date,
+      toDate: date,
+      confirmed,
+    },
+    INVALID,
+  )
+  .refine((value) => value.fromDate <= value.toDate, {
+    message: "Đến ngày phải từ Từ ngày trở đi.",
+    path: ["toDate"],
+  });
+
+export const deleteHolidaySchema = z.object({ id, confirmed }, INVALID);
+
 export const departmentSchema = z.object({ id: optionalId, name: requiredText("tên tổ") }, INVALID);
 
 export const subjectSchema = z.object(

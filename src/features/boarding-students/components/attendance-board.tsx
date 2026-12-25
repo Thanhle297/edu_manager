@@ -42,7 +42,7 @@ export function AttendanceBoard({
   basePath: string;
   emptyMessage: string;
 }) {
-  const { date, today, students, editable, allowed, lastSaved } = board;
+  const { date, today, holiday, students, editable, allowed, lastSaved } = board;
   const router = useRouter();
   const hydrated = useHydrated();
   const [groupBy, setGroupBy] = useState<GroupBy>("class");
@@ -147,6 +147,7 @@ export function AttendanceBoard({
         </Button>
         <NativeSelect
           aria-label="Nhóm theo"
+          hidden={holiday !== null}
           disabled={!hydrated}
           className="w-auto"
           value={groupBy}
@@ -157,21 +158,31 @@ export function AttendanceBoard({
           <option value="sleep">Nhóm theo phòng ngủ</option>
         </NativeSelect>
       </div>
-      <p className="text-sm">
-        <span className="font-medium">
-          {weekdayLabel(weekdayOf(date))}, {formatDate(date)}
-        </span>
-        {date === today ? " (hôm nay)" : ""}: {students.length} học sinh, vắng {absent}.
-        {lastSaved
-          ? ` Lưu lần cuối: ${lastSaved.by}${lastSaved.at ? `, ${lastSaved.at}` : ""}.`
-          : students.length > 0
-            ? " Chưa ai lưu."
-            : ""}
-      </p>
+      {holiday !== null ? (
+        <p role="status" className="rounded-lg border p-4">
+          <span className="block font-medium">
+            {weekdayLabel(weekdayOf(date))}, {formatDate(date)}
+            {date === today ? " (hôm nay)" : ""}: trường nghỉ ({holiday})
+          </span>
+          <span className="text-sm text-muted-foreground">Không điểm danh trong ngày nghỉ.</span>
+        </p>
+      ) : (
+        <p className="text-sm">
+          <span className="font-medium">
+            {weekdayLabel(weekdayOf(date))}, {formatDate(date)}
+          </span>
+          {date === today ? " (hôm nay)" : ""}: {students.length} học sinh, vắng {absent}.
+          {lastSaved
+            ? ` Lưu lần cuối: ${lastSaved.by}${lastSaved.at ? `, ${lastSaved.at}` : ""}.`
+            : students.length > 0
+              ? " Chưa ai lưu."
+              : ""}
+        </p>
+      )}
       {advance && editable ? (
         <p className="text-sm text-amber-700">Ngày chưa đến: chỉ báo vắng trước (có phép).</p>
       ) : null}
-      {!editable ? (
+      {!editable && holiday === null ? (
         <p className="text-sm text-muted-foreground">Ngày đã qua: chỉ Ban giám hiệu sửa được.</p>
       ) : null}
       {conflicts.length > 0 ? (
@@ -187,7 +198,7 @@ export function AttendanceBoard({
           </ul>
         </div>
       ) : null}
-      {students.length === 0 ? (
+      {students.length === 0 && holiday === null ? (
         <p role="status" className="rounded-lg border p-4 text-muted-foreground">
           {emptyMessage}
         </p>

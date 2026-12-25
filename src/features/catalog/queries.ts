@@ -8,6 +8,7 @@ import {
   departments,
   dutyTypes,
   periodTimes,
+  schoolHolidays,
   schoolYears,
   semesters,
   subjects,
@@ -21,6 +22,7 @@ export type SubjectRow = typeof subjects.$inferSelect;
 export type ClassRow = typeof classes.$inferSelect;
 export type PeriodTimeRow = typeof periodTimes.$inferSelect;
 export type DutyTypeRow = typeof dutyTypes.$inferSelect;
+export type HolidayRow = typeof schoolHolidays.$inferSelect;
 export type CurriculumCell = { grade: number; subjectId: number; periods: number };
 
 /** Mới nhất trước. */
@@ -53,6 +55,16 @@ export async function listClasses(schoolYearId: number): Promise<ClassRow[]> {
     .from(classes)
     .where(eq(classes.schoolYearId, schoolYearId))
     .orderBy(asc(classes.grade), asc(classes.name))
+    .all();
+}
+
+export async function listHolidays(schoolYearId: number): Promise<HolidayRow[]> {
+  await requireAdmin();
+  return getDb()
+    .select()
+    .from(schoolHolidays)
+    .where(eq(schoolHolidays.schoolYearId, schoolYearId))
+    .orderBy(asc(schoolHolidays.fromDate))
     .all();
 }
 

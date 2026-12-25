@@ -53,7 +53,7 @@ const DAY_ACTIONS: Record<DutyStatus, { title: string; done: string }> = {
 };
 
 export function DutyBoard({ board }: { board: WeekBoard }) {
-  const { monday, dates, today, shifts, locations, duties } = board;
+  const { monday, dates, today, holidays, shifts, locations, duties } = board;
   const hydrated = useHydrated();
   const [cell, setCell] = useState<Cell | null>(null);
   const [copying, setCopying] = useState(false);
@@ -138,6 +138,11 @@ export function DutyBoard({ board }: { board: WeekBoard }) {
                     <span className={cn("block", date === today && "font-bold text-primary")}>
                       {weekdayLabel(weekdayOf(date))} {formatDate(date).slice(0, 5)}
                     </span>
+                    {holidays[date] ? (
+                      <span className="block text-xs font-medium text-destructive">
+                        Nghỉ: {holidays[date]}
+                      </span>
+                    ) : null}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -156,7 +161,10 @@ export function DutyBoard({ board }: { board: WeekBoard }) {
                         {(["done", "absent", "planned"] as const).map((status) => (
                           <DropdownMenuItem
                             key={status}
-                            disabled={status === "done" && date > today}
+                            disabled={
+                              (status === "done" && date > today) ||
+                              (status !== "planned" && Boolean(holidays[date]))
+                            }
                             onSelect={() =>
                               setDay({
                                 date,
@@ -205,13 +213,18 @@ export function DutyBoard({ board }: { board: WeekBoard }) {
                               key={date}
                               role="group"
                               aria-label={where}
-                              data-empty={people.length === 0 || undefined}
+                              data-empty={(people.length === 0 && !holidays[date]) || undefined}
                               className={cn(
                                 "space-y-1 border-l p-1.5 align-top whitespace-normal",
-                                people.length === 0 && "bg-amber-100",
+                                people.length === 0 && !holidays[date] && "bg-amber-100",
+                                holidays[date] && "bg-muted",
                               )}
                             >
-                              {people.length === 0 ? (
+                              {holidays[date] ? (
+                                <p className="text-center text-xs text-muted-foreground">
+                                  Trường nghỉ
+                                </p>
+                              ) : people.length === 0 ? (
                                 <p className="text-center text-xs font-medium text-amber-900">
                                   Chưa có người
                                 </p>
@@ -221,6 +234,7 @@ export function DutyBoard({ board }: { board: WeekBoard }) {
                                   key={duty.id}
                                   duty={duty}
                                   future={date > today}
+                                  holiday={Boolean(holidays[date])}
                                   disabled={!hydrated}
                                   onOpen={returnTo}
                                   onStatus={(status) =>
@@ -236,20 +250,22 @@ export function DutyBoard({ board }: { board: WeekBoard }) {
                                   }
                                 />
                               ))}
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="no-print w-full"
-                                disabled={!hydrated}
-                                aria-label={`Thêm người: ${where}`}
-                                onClick={(event) => {
-                                  returnTo(event.currentTarget);
-                                  setCell({ date, shiftId: shift.id, locationId: location.id, title: where });
-                                }}
-                              >
-                                <PlusIcon aria-hidden />
-                                Thêm
-                              </Button>
+                              {holidays[date] ? null : (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="no-print w-full"
+                                  disabled={!hydrated}
+                                  aria-label={`Thêm người: ${where}`}
+                                  onClick={(event) => {
+                                    returnTo(event.currentTarget);
+                                    setCell({ date, shiftId: shift.id, locationId: location.id, title: where });
+                                  }}
+                                >
+                                  <PlusIcon aria-hidden />
+                                  Thêm
+                                </Button>
+                              )}
                             </TableCell>
                           );
                         })}
@@ -294,6 +310,7 @@ export function DutyBoard({ board }: { board: WeekBoard }) {
 function DutyChip({
   duty,
   future,
+  holiday,
   disabled,
   onOpen,
   onStatus,
@@ -301,6 +318,7 @@ function DutyChip({
 }: {
   duty: BoardDuty;
   future: boolean;
+  holiday: boolean;
   disabled: boolean;
   /** Ghi nhớ ô để trả tiêu điểm sau khi đóng hộp thoại. */
   onOpen: (element: HTMLElement) => void;
@@ -338,12 +356,14 @@ function DutyChip({
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-56">
         {duty.status !== "done" ? (
-          <DropdownMenuItem disabled={future} onSelect={() => onStatus("done")}>
-            {future ? "Đã trực (chưa tới ngày)" : "Đã trực"}
+          <DropdownMenuItem disabled={holiday || future} onSelect={() => onStatus("done")}>
+            {holiday ? "Đã trực (trường nghỉ)" : future ? "Đã trực (chưa tới ngày)" : "Đã trực"}
           </DropdownMenuItem>
         ) : null}
         {duty.status !== "absent" ? (
-          <DropdownMenuItem onSelect={() => onStatus("absent")}>Vắng</DropdownMenuItem>
+          <DropdownMenuItem disabled={holiday} onSelect={() => onStatus("absent")}>
+            {holiday ? "Vắng (trường nghỉ)" : "Vắng"}
+          </DropdownMenuItem>
         ) : null}
         {duty.status !== "planned" ? (
           <DropdownMenuItem onSelect={() => onStatus("planned")}>Bỏ xác nhận</DropdownMenuItem>

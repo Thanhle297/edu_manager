@@ -17,6 +17,7 @@ import {
   createDutyChecker,
   findDutyConflicts,
   formatDate,
+  holidayOn,
   weekStart,
   type DutyContext,
   type DutyStatus,
@@ -24,6 +25,7 @@ import {
 import { ActionError, runAction, type ActionResult } from "@/lib/action";
 import { today } from "@/lib/today";
 import { requireAdmin } from "@/server/authz";
+import { loadHolidays } from "@/server/holidays";
 import { getDutyContextLoader } from "./queries";
 import {
   addDutySchema,
@@ -270,6 +272,16 @@ function assertNotFuture(date: string, status: DutyStatus) {
   }
 }
 
+function assertNotHoliday(db: DbExecutor, date: string, status: DutyStatus) {
+  // Ngày nghỉ chỉ được bỏ xác nhận (về `planned`).
+  const holiday = status === "planned" ? null : holidayOn(date, loadHolidays(db));
+  if (holiday) {
+    throw new ActionError(
+      `Ngày ${formatDate(date)} trường nghỉ (${holiday.name}) nên không xác nhận đã trực hay vắng được.`,
+    );
+  }
+}
+
 /**
  * Đổi trạng thái một lượt. Đơn giá chỉ chép lúc chuyển thành `done`; xác nhận lại lượt đã `done`
  * giữ nguyên giá cũ. Trả về lý do nếu không đổi được.
@@ -315,6 +327,7 @@ export async function setDutyStatus(input: unknown): Promise<ActionResult> {
       const duty = tx.select().from(boardingDuties).where(eq(boardingDuties.id, dutyId)).get();
       if (duty?.status !== expected) throw new StaleError();
       assertNotFuture(duty.date, status);
+      assertNotHoliday(tx, duty.date, status);
       const problem = changeStatus(tx, () => load(tx, duty.date, duty.date), duty, status);
       if (problem) throw new ActionError(problem);
     });
@@ -335,6 +348,7 @@ export async function setDayStatus(
     assertNotFuture(date, status);
     const load = await getDutyContextLoader();
     return write((tx) => {
+      assertNotHoliday(tx, date, status);
       const duties = tx.select().from(boardingDuties).where(eq(boardingDuties.date, date)).all();
       const seen = new Map(expected.map((duty) => [duty.id, duty.status]));
       if (duties.length !== seen.size || duties.some((duty) => seen.get(duty.id) !== duty.status)) {

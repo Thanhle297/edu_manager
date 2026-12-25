@@ -72,6 +72,11 @@ const item = (id: number, status = "excused") => ({
   expected: null,
 });
 
+// Test hỏng giữa chừng cũng không để lại ngày nghỉ cho các spec chạy sau.
+test.afterEach(() => {
+  query("DELETE FROM school_holidays WHERE name = 'Nghỉ bão'");
+});
+
 let saveRequest: Request;
 
 test("GV trực điểm danh trên điện thoại, báo vắng thì suất ăn giảm đúng một", async ({ page }) => {
@@ -246,7 +251,8 @@ test("thêm học sinh, đăng ký mới tự đóng bản đang mở, chồng k
   await dialog.getByLabel("Mã học sinh").fill("THU01");
   await dialog.getByLabel("Họ tên").fill("Đoàn Thử Nghiệm");
   await dialog.getByRole("button", { name: "Lưu" }).click();
-  await expect(page).toHaveURL(/hoc-sinh\/\d+$/);
+  // Lần đầu `next dev` biên dịch trang hồ sơ, máy tải nặng thì quá 5 giây.
+  await expect(page).toHaveURL(/hoc-sinh\/\d+$/, { timeout: 30_000 });
 
   const add = async (from: string) => {
     await page.getByRole("button", { name: "Thêm đăng ký" }).click();
@@ -494,6 +500,12 @@ test("nhập file đúng: xem trước rồi mới ghi", async ({ page }) => {
   ).toEqual([{ from_date: TODAY, to_date: null, weekdays: "[2,3,4,5,6]", diet_note: "Không ăn cá" }]);
   // Ô trống giữ thông tin cũ.
   expect(phone()).toEqual(oldPhone);
+
+  // Bỏ em vừa thêm: spec danh mục chạy sau, trên cùng cơ sở dữ liệu, đếm đúng sĩ số lớp 6A.
+  for (const code of ["NH01", "NH02"]) {
+    query("DELETE FROM boarding_enrollments WHERE student_id = ?", studentId(code));
+    query("DELETE FROM students WHERE code = ?", code);
+  }
 });
 
 test("route nhập file chặn người không phải BGH, khác nguồn, file quá lớn và file hỏng", async ({
@@ -527,4 +539,67 @@ test("route nhập file chặn người không phải BGH, khác nguồn, file q
     expect(result.message).toContain(message);
   }
   expect(studentId("NH09")).toBeUndefined();
+});
+
+test("ngày nghỉ: suất ăn về 0, điểm danh bị khóa; xóa ngày nghỉ thì tính lại", async ({ page }) => {
+  await loginAs(page, "admin");
+  await page.goto("/ban-tru/diem-danh");
+  const student = dutyRoomStudents()[0];
+  await button(page, student.id).click();
+  const adminRequest = await save(page);
+  await page.reload();
+  const before = await totalMeals(page);
+  const records = count("boarding_attendance");
+  const duties = count("boarding_duties");
+
+  await page.goto("/danh-muc?tab=ngay-nghi");
+  await page.getByRole("button", { name: "Thêm ngày nghỉ" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Tên ngày nghỉ").fill("Nghỉ bão");
+  await dialog.getByLabel("Từ ngày").fill(TODAY);
+  await dialog.getByLabel("Đến ngày").fill(TODAY);
+  await dialog.getByRole("button", { name: "Lưu" }).click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toContainText("lượt trực dự kiến");
+  await expect(question).toContainText("lượt điểm danh");
+  await question.getByRole("button", { name: "Vẫn lưu" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto("/ban-tru/diem-danh");
+  expect(await totalMeals(page)).toBe(0);
+  await expect(page.getByText("Trường nghỉ (Nghỉ bão): không nấu suất ăn.")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("trường nghỉ (Nghỉ bão)");
+  await expect(page.locator("button[data-student-id]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Lưu điểm danh" })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("bgh-ngay-nghi.png"), fullPage: true });
+
+  const refused = "Ngày 13/01/2027 trường nghỉ (Nghỉ bão) nên không điểm danh.";
+  const body = { date: TODAY, items: [{ ...item(student.id), expected: attendance(student.id).id }] };
+  const status = attendance(student.id).status;
+  expect(await replay(page, adminRequest, body)).toContain(refused);
+
+  await loginAs(page, "dutyTeacher");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/diem-danh");
+  await expect(page.getByRole("status")).toContainText("trường nghỉ (Nghỉ bão)");
+  await expect(page.locator("button[data-student-id]")).toHaveCount(0);
+  expect(await noSidewaysScroll(page)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("gv-ngay-nghi-375.png") });
+  expect(await replay(page, saveRequest, body)).toContain(refused);
+  expect(attendance(student.id).status).toBe(status);
+  expect(count("boarding_attendance")).toBe(records);
+  expect(count("boarding_duties")).toBe(duties);
+
+  await loginAs(page, "admin");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/danh-muc?tab=ngay-nghi");
+  await page.getByRole("button", { name: "Xóa ngày nghỉ Nghỉ bão" }).click();
+  await question.getByRole("button", { name: "Xóa", exact: true }).click();
+  await expect(question).toContainText("tính trở lại");
+  await question.getByRole("button", { name: "Vẫn xóa" }).click();
+  await expect(question).toHaveCount(0);
+
+  await page.goto("/ban-tru/diem-danh");
+  expect(await totalMeals(page)).toBe(before);
+  expect(count("boarding_attendance")).toBe(records);
 });

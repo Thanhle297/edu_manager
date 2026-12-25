@@ -11,6 +11,7 @@ import {
   departments,
   dutyTypes,
   periodTimes,
+  schoolHolidays,
   schoolYears,
   semesters,
   staff,
@@ -24,7 +25,7 @@ import {
   timetableSlots,
   timetableVersions,
 } from "@/db/schema";
-import { diffDays, formatDate, timesOverlap } from "@/domain";
+import { diffDays, eachDate, formatDate, timesOverlap } from "@/domain";
 import { ActionError, runAction, type ActionMessages, type ActionResult } from "@/lib/action";
 import { requireAdmin } from "@/server/authz";
 
@@ -32,8 +33,10 @@ import {
   classSchema,
   createYearSchema,
   curriculumSchema,
+  deleteHolidaySchema,
   departmentSchema,
   dutyTypeSchema,
+  holidaySchema,
   idSchema,
   periodTimeSchema,
   semesterSchema,
@@ -176,6 +179,7 @@ export async function updateSchoolYear(input: unknown): Promise<ActionResult> {
       const terms = tx.select().from(semesters).where(eq(semesters.schoolYearId, id)).all();
       assertSemesterRanges(values, terms);
       assertYearFree(tx, values, id);
+      assertHolidaysInside(tx, id, values);
       tx.update(schoolYears).set(values).where(eq(schoolYears.id, id)).run();
     });
     return undefined;
@@ -305,6 +309,122 @@ export async function copyFromPreviousYear(input: unknown): Promise<ActionResult
         skippedCurriculum: oldRows.length - newRows.length,
       };
     });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Ngày nghỉ
+// ---------------------------------------------------------------------------
+
+/** Đổi ngày năm học không được làm ngày nghỉ rơi ra ngoài. */
+function assertHolidaysInside(tx: DbExecutor, schoolYearId: number, year: Range): void {
+  const outside = tx
+    .select()
+    .from(schoolHolidays)
+    .where(eq(schoolHolidays.schoolYearId, schoolYearId))
+    .orderBy(schoolHolidays.fromDate)
+    .all()
+    .filter((row) => row.fromDate < year.startDate || row.toDate > year.endDate);
+  if (outside.length > 0) {
+    const names = outside.map(
+      (row) => `${row.name} (${formatDate(row.fromDate)} - ${formatDate(row.toDate)})`,
+    );
+    throw new ActionError(`Không đổi được: ngày nghỉ ${names.join(", ")} nằm ngoài năm học mới.`);
+  }
+}
+
+/** Dữ liệu trên các ngày này bị ảnh hưởng khi chúng thành hoặc thôi là ngày nghỉ. */
+function holidayUsage(tx: DbExecutor, dates: string[]): string {
+  const planned = and(inArray(boardingDuties.date, dates), eq(boardingDuties.status, "planned"));
+  return describeUsage([
+    [countRows(tx, boardingDuties, planned), "lượt trực dự kiến"],
+    [countRows(tx, substitutions, inArray(substitutions.date, dates)), "lượt dạy thay"],
+    [countRows(tx, boardingAttendance, inArray(boardingAttendance.date, dates)), "lượt điểm danh"],
+  ]);
+}
+
+/** Câu nêu dữ liệu sắp được tính lại vì những ngày này không còn là ngày nghỉ. */
+function reopenedQuestion(tx: DbExecutor, dates: string[]): string | null {
+  const usage = holidayUsage(tx, dates);
+  return usage
+    ? `Những ngày không còn là ngày nghỉ đang có ${usage}. Dữ liệu này sẽ được tính trở lại.`
+    : null;
+}
+
+export async function saveHoliday(input: unknown): Promise<ActionResult> {
+  return runAction(async () => {
+    await requireAdmin();
+    const { id, confirmed, ...values } = holidaySchema.parse(input);
+    write(getDb(), (tx) => {
+      const year = found(
+        tx.select().from(schoolYears).where(eq(schoolYears.id, values.schoolYearId)).get(),
+      );
+      const rows = tx.select().from(schoolHolidays).all();
+      const current =
+        id === null
+          ? null
+          : found(rows.find((row) => row.id === id && row.schoolYearId === year.id));
+      if (values.fromDate < year.startDate || values.toDate > year.endDate) {
+        duplicate(
+          values.fromDate < year.startDate ? "fromDate" : "toDate",
+          `Ngày nghỉ phải nằm trong năm học (${formatDate(year.startDate)} - ${formatDate(year.endDate)}).`,
+        );
+      }
+      const clash = rows.find(
+        (row) => row.id !== id && row.fromDate <= values.toDate && row.toDate >= values.fromDate,
+      );
+      if (clash) {
+        duplicate(
+          "fromDate",
+          `Chồng với ngày nghỉ ${clash.name} (${formatDate(clash.fromDate)} - ${formatDate(clash.toDate)}).`,
+        );
+      }
+
+      const before = current ? eachDate(current.fromDate, current.toDate) : [];
+      const after = eachDate(values.fromDate, values.toDate);
+      const added = after.filter((date) => !before.includes(date));
+      const removed = before.filter((date) => !after.includes(date));
+
+      const done = tx
+        .selectDistinct({ date: boardingDuties.date })
+        .from(boardingDuties)
+        .where(and(inArray(boardingDuties.date, added), eq(boardingDuties.status, "done")))
+        .orderBy(boardingDuties.date)
+        .all();
+      if (done.length > 0) {
+        throw new ActionError(
+          `Không lưu được: đã có lượt trực xác nhận vào ngày ${done.map((row) => formatDate(row.date)).join(", ")}.`,
+        );
+      }
+      const usage = holidayUsage(tx, added);
+      const questions = [
+        usage
+          ? `Những ngày nghỉ này đang có ${usage}. Dữ liệu được giữ nguyên nhưng không được tính.`
+          : null,
+        reopenedQuestion(tx, removed),
+      ].filter(Boolean);
+      if (questions.length > 0 && !confirmed) {
+        throw confirmation(`${questions.join(" ")} Vẫn lưu?`);
+      }
+
+      if (id === null) tx.insert(schoolHolidays).values(values).run();
+      else tx.update(schoolHolidays).set(values).where(eq(schoolHolidays.id, id)).run();
+    });
+    return undefined;
+  });
+}
+
+export async function deleteHoliday(input: unknown): Promise<ActionResult> {
+  return runAction(async () => {
+    await requireAdmin();
+    const { id, confirmed } = deleteHolidaySchema.parse(input);
+    write(getDb(), (tx) => {
+      const row = found(tx.select().from(schoolHolidays).where(eq(schoolHolidays.id, id)).get());
+      const question = reopenedQuestion(tx, eachDate(row.fromDate, row.toDate));
+      if (question && !confirmed) throw confirmation(`${question} Vẫn xóa?`);
+      tx.delete(schoolHolidays).where(eq(schoolHolidays.id, id)).run();
+    });
+    return undefined;
   });
 }
 

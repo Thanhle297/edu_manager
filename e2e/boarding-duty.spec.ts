@@ -67,6 +67,11 @@ async function replay(page: Page, request: Request, body: unknown) {
   return response.text();
 }
 
+// Test hỏng giữa chừng cũng không để lại ngày nghỉ cho các spec chạy sau.
+test.afterEach(() => {
+  query("DELETE FROM school_holidays WHERE name IN ('Nghỉ bão', 'Nghỉ thử')");
+});
+
 let addRequest: Request;
 let statusRequest: Request;
 
@@ -449,4 +454,103 @@ test("GV bị chặn ở cả ba trang và ở action", async ({ page }) => {
   });
   expect(text).toContain("Chức năng này chỉ dành cho Ban giám hiệu.");
   expect(dutyCount("2027-01-16")).toBe(before);
+});
+
+test("ngày nghỉ: hiện tên trên lịch, không xếp và không xác nhận được, chép tuần bỏ qua", async ({
+  page,
+}) => {
+  const duty = () =>
+    query<{ id: number; full_name: string }>(
+      `SELECT d.id, s.full_name FROM boarding_duties d JOIN staff s ON s.id = d.staff_id
+         JOIN boarding_shifts h ON h.id = d.shift_id JOIN boarding_locations l ON l.id = d.location_id
+        WHERE d.date = '2027-01-12' AND h.name = ? AND l.name = ? ORDER BY d.id`,
+      MEAL,
+      MEAL_ROOM,
+    )[0];
+  query(
+    "UPDATE boarding_duties SET status = 'planned', rate_vnd_snapshot = NULL WHERE date = '2027-01-12'",
+  );
+  query("DELETE FROM boarding_duties WHERE date BETWEEN '2027-01-18' AND '2027-01-24'");
+
+  await loginAs(page, "admin");
+  await page.goto(WEEK);
+  const target = duty();
+  // Lấy yêu cầu xác nhận một lượt khi còn là ngày thường.
+  await cell(page, MEAL, MEAL_ROOM, DAYS.tue).getByRole("button", { name: target.full_name }).click();
+  const single = await capture(page, "dutyId", () =>
+    page.getByRole("menuitem", { name: "Đã trực", exact: true }).click(),
+  );
+  await expect(cell(page, MEAL, MEAL_ROOM, DAYS.tue)).toContainText("Đã trực");
+  query(
+    "UPDATE boarding_duties SET status = 'planned', rate_vnd_snapshot = NULL WHERE id = ?",
+    target.id,
+  );
+
+  const unconfirmed = async () => {
+    await page.goto("/ban-tru/cong-truc?thang=2027-01");
+    await expect(page.getByRole("row", { name: /Tổng cộng/ })).toBeVisible();
+    // Không còn lượt nào thì không có dòng cảnh báo.
+    const [text] = await page.getByText(/Còn \d+ lượt đã qua ngày/).allInnerTexts();
+    return Number(/\d+/.exec(text ?? "0")![0]);
+  };
+  const before = await unconfirmed();
+  const onDay = dutyCount("2027-01-12");
+
+  query(
+    `INSERT INTO school_holidays (school_year_id, name, from_date, to_date)
+       SELECT id, 'Nghỉ bão', '2027-01-12', '2027-01-12' FROM school_years WHERE start_date = '2026-09-05'
+     UNION ALL
+       SELECT id, 'Nghỉ thử', '2027-01-19', '2027-01-19' FROM school_years WHERE start_date = '2026-09-05'`,
+  );
+  expect(await unconfirmed()).toBe(before - onDay);
+
+  await page.goto(WEEK);
+  await expect(page.getByRole("columnheader", { name: /12\/01/ })).toContainText("Nghỉ: Nghỉ bão");
+  const closed = cell(page, MEAL, MEAL_ROOM, DAYS.tue);
+  await expect(closed).toContainText("Trường nghỉ");
+  await expect(closed).toContainText(target.full_name);
+  await expect(page.getByRole("button", { name: /Thêm người: .*12\/01\/2027/ })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("truc-ngay-nghi.png"), fullPage: true });
+
+  await page.getByRole("button", { name: "Xác nhận ngày 12/01/2027" }).click();
+  await expect(page.getByRole("menuitem", { name: "Đã trực cả ngày" })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: "Vắng cả ngày" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await closed.getByRole("button", { name: target.full_name }).click();
+  await expect(page.getByRole("menuitem", { name: "Đã trực (trường nghỉ)" })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: "Vắng (trường nghỉ)" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  // Gọi thẳng cả hai action đều bị từ chối, cả đã trực lẫn vắng.
+  const refused = "Ngày 12/01/2027 trường nghỉ (Nghỉ bão) nên không xác nhận đã trực hay vắng được.";
+  const statuses = () =>
+    query<{ id: number; status: string }>(
+      "SELECT id, status FROM boarding_duties WHERE date = '2027-01-12' ORDER BY id",
+    );
+  const unchanged = statuses();
+  for (const status of ["done", "absent"]) {
+    expect(
+      await replay(page, single, { dutyId: target.id, status, expected: "planned" }),
+    ).toContain(refused);
+    expect(
+      await replay(page, statusRequest, { date: "2027-01-12", status, expected: unchanged }),
+    ).toContain(refused);
+    expect(statuses()).toEqual(unchanged);
+  }
+
+  // Lượt đã xếp trước đó vẫn gỡ được.
+  await closed.getByRole("button", { name: target.full_name }).click();
+  await page.getByRole("menuitem", { name: "Bỏ khỏi ca" }).click();
+  await expect(closed).not.toContainText(target.full_name);
+  expect(dutyCount("2027-01-12")).toBe(onDay - 1);
+
+  await page.goto("/ban-tru/truc?tuan=2027-01-18");
+  await page.getByRole("button", { name: "Chép tuần trước" }).click();
+  const dialog = page.getByRole("dialog", { name: "Chép tuần trước" });
+  await expect(dialog.getByRole("list", { name: "Lượt bị bỏ qua" })).toContainText(
+    "Ngày 19/01/2027 trường nghỉ (Nghỉ thử)",
+  );
+  await dialog.getByRole("button", { name: "Chép lịch" }).click();
+  await expect(dialog).toBeHidden();
+  expect(dutyCount("2027-01-19")).toBe(0);
 });

@@ -13,6 +13,7 @@ import {
   compareVietnameseNames,
   effectiveEnrollments,
   formatDate,
+  holidayOn,
   mealCounts,
   SCHOOL_TIME_ZONE,
   toLocalDate,
@@ -177,6 +178,8 @@ export interface AttendanceStudent {
 export interface AttendanceBoardData {
   date: string;
   today: string;
+  /** Tên ngày nghỉ của trường; khác null thì không có danh sách và không lưu được. */
+  holiday: string | null;
   editable: boolean;
   allowed: AttendanceStatus[];
   students: AttendanceStudent[];
@@ -196,6 +199,18 @@ function formatSavedAt(at: Date): string {
 
 function buildBoard(date: string, role: "admin" | "staff", only: Set<number> | null): AttendanceBoardData {
   const now = today();
+  const holiday = holidayOn(date, loadHolidays(getDb()));
+  if (holiday) {
+    return {
+      date,
+      today: now,
+      holiday: holiday.name,
+      editable: false,
+      allowed: [],
+      lastSaved: null,
+      students: [],
+    };
+  }
   const enrollments = effectiveEnrollments(date, getDb().select().from(boardingEnrollments).all());
   const classNames = new Map(listClassRows().map((item) => [item.id, item.name]));
   const roomNames = new Map(listLocationRows().map((item) => [item.id, item.name]));
@@ -230,6 +245,7 @@ function buildBoard(date: string, role: "admin" | "staff", only: Set<number> | n
   return {
     date,
     today: now,
+    holiday: null,
     editable: canEditDate(role, date, now),
     allowed: [...allowedStatuses(date, now)],
     lastSaved: last ? { by: last.by, at: last.at ? formatSavedAt(last.at) : null } : null,

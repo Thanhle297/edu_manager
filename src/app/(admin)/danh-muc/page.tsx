@@ -6,6 +6,7 @@ import { ClassesTab } from "@/features/catalog/components/classes-tab";
 import { CurriculumTab } from "@/features/catalog/components/curriculum-tab";
 import { DepartmentsTab } from "@/features/catalog/components/departments-tab";
 import { DutyTypesTab } from "@/features/catalog/components/duty-types-tab";
+import { HolidaysTab } from "@/features/catalog/components/holidays-tab";
 import { PeriodsTab } from "@/features/catalog/components/periods-tab";
 import { SubjectsTab } from "@/features/catalog/components/subjects-tab";
 import { YearsTab } from "@/features/catalog/components/years-tab";
@@ -14,6 +15,7 @@ import {
   listCurriculum,
   listDepartments,
   listDutyTypes,
+  listHolidays,
   listPeriodTimes,
   listSchoolYears,
   listSubjects,
@@ -29,6 +31,7 @@ const TABS = [
   ["to", "Tổ chuyên môn"],
   ["mon", "Môn học"],
   ["lop", "Lớp"],
+  ["ngay-nghi", "Ngày nghỉ"],
   ["chuong-trinh", "Chương trình"],
   ["khung-gio", "Khung giờ tiết"],
   ["kiem-nhiem", "Loại kiêm nhiệm"],
@@ -50,7 +53,7 @@ async function TabContent({ tab, semesterNumber }: { tab: Tab; semesterNumber?: 
       return <DutyTypesTab rows={await listDutyTypes()} />;
   }
 
-  // Lớp và chương trình thuộc về năm học của học kỳ đang chọn.
+  // Lớp, ngày nghỉ và chương trình thuộc về năm học của học kỳ đang chọn.
   const selected = await getSelectedSemester();
   if (!selected) {
     return (
@@ -70,6 +73,12 @@ async function TabContent({ tab, semesterNumber }: { tab: Tab; semesterNumber?: 
         rows={await listClasses(selected.schoolYearId)}
         schoolYearId={selected.schoolYearId}
       />
+    );
+  }
+  if (tab === "ngay-nghi") {
+    const year = (await listSchoolYears()).find((item) => item.id === selected.schoolYearId)!;
+    return (
+      <HolidaysTab key={year.id} year={year} rows={await listHolidays(year.id)} />
     );
   }
   const number =

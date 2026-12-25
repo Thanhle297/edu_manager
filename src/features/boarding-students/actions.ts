@@ -12,12 +12,13 @@ import {
   students,
   user,
 } from "@/db/schema";
-import { addDays, effectiveEnrollments, formatDate } from "@/domain";
+import { addDays, effectiveEnrollments, formatDate, holidayOn } from "@/domain";
 import { ActionError, runAction, type ActionResult } from "@/lib/action";
 import { isSupportedDate } from "@/lib/dates-input";
 import { getSelectedSemester } from "@/lib/semester";
 import { today } from "@/lib/today";
 import { canMarkAttendance, ForbiddenError, requireAdmin, requireStaff } from "@/server/authz";
+import { loadHolidays } from "@/server/holidays";
 
 import { allowedStatuses, canEditDate } from "./attendance-rules";
 import { overflowMessage, planEnrollment, roomOverflows } from "./enrollment-rules";
@@ -372,6 +373,12 @@ function writeAttendance(
     throw new ActionError("Ngày chưa đến chỉ báo vắng có phép được, không điểm danh trước.");
   }
   return write((tx) => {
+    const holiday = holidayOn(date, loadHolidays(tx));
+    if (holiday) {
+      throw new ActionError(
+        `Ngày ${formatDate(date)} trường nghỉ (${holiday.name}) nên không điểm danh.`,
+      );
+    }
     const enrollments = effectiveEnrollments(date, tx.select().from(boardingEnrollments).all());
     const outcome: AttendanceOutcome = { saved: 0, conflicts: [] };
     // Kiểm tra mọi em trước: một em không hợp lệ thì không ghi em nào.

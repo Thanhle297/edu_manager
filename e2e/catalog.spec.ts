@@ -554,3 +554,77 @@ test("bảng nhân sự vừa khung 1280px; hộp ngừng hoạt động nêu l�
   await confirm.getByRole("button", { name: "Hủy" }).click();
   await expect(deactivate).toBeFocused();
 });
+
+test("ngày nghỉ: thêm, sửa, xóa; chồng ngày, ngoài năm học, đã trực và đổi năm học bị từ chối", async ({
+  page,
+}) => {
+  await openAsAdmin(page, "/danh-muc?tab=ngay-nghi");
+  await expect(row(page, /^Tết Nguyên đán/)).toContainText("14");
+
+  const add = page.getByRole("button", { name: "Thêm ngày nghỉ" });
+  const dialog = page.getByRole("dialog");
+  const fill = async (name: string, from: string, to: string) => {
+    await dialog.getByLabel("Tên ngày nghỉ").fill(name);
+    await dialog.getByLabel("Từ ngày").fill(from);
+    await dialog.getByLabel("Đến ngày").fill(to);
+    await dialog.getByRole("button", { name: "Lưu" }).click();
+  };
+  const saved = (name: string) => sql("SELECT 1 FROM school_holidays WHERE name = ?", name).length;
+
+  await add.click();
+  await fill("Thử", "2027-02-10", "2027-02-20");
+  await expect(dialog).toContainText("Chồng với ngày nghỉ Tết Nguyên đán");
+  await fill("Thử", "2027-05-31", "2027-06-02");
+  await expect(dialog).toContainText("Ngày nghỉ phải nằm trong năm học");
+  await fill("Thử", "2027-03-05", "2027-03-04");
+  await expect(dialog).toContainText("Đến ngày phải từ Từ ngày trở đi.");
+
+  sql("UPDATE boarding_duties SET status = 'done' WHERE date = '2027-01-11'");
+  await fill("Thử", "2027-01-11", "2027-01-11");
+  await expect(dialog).toContainText("đã có lượt trực xác nhận vào ngày 11/01/2027");
+  sql("UPDATE boarding_duties SET status = 'planned' WHERE date = '2027-01-11'");
+  expect(saved("Thử")).toBe(0);
+
+  // Ngoài học kỳ nhưng trong năm học.
+  await fill("Nghỉ cuối năm", "2027-05-28", "2027-05-28");
+  await expect(dialog).toHaveCount(0);
+
+  // Sửa: phần ngày mới phủ thêm có lượt trực dự kiến thì hỏi lại.
+  await page.getByRole("button", { name: "Sửa ngày nghỉ Nghỉ cuối năm" }).click();
+  await dialog.getByLabel("Tên ngày nghỉ").fill("Nghỉ đột xuất");
+  await dialog.getByLabel("Từ ngày").fill("2027-01-15");
+  await dialog.getByLabel("Đến ngày").fill("2027-01-15");
+  await dialog.getByRole("button", { name: "Lưu" }).click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toContainText("8 lượt trực dự kiến");
+  await question.getByRole("button", { name: "Vẫn lưu" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row(page, /^Nghỉ đột xuất/)).toContainText("15/01/2027");
+  await shot(page, "ngay-nghi");
+
+  // Dời đi thì những ngày cũ được tính trở lại, cũng phải hỏi.
+  await page.getByRole("button", { name: "Sửa ngày nghỉ Nghỉ đột xuất" }).click();
+  await dialog.getByLabel("Từ ngày").fill("2027-05-28");
+  await dialog.getByLabel("Đến ngày").fill("2027-05-28");
+  await dialog.getByRole("button", { name: "Lưu" }).click();
+  await expect(question).toContainText("tính trở lại");
+  await question.getByRole("button", { name: "Vẫn lưu" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto("/danh-muc?tab=nam-hoc");
+  await page
+    .getByRole("region", { name: "Năm học 2026-2027" })
+    .getByRole("button", { name: "Sửa năm học" })
+    .click();
+  await dialog.getByLabel("Ngày kết thúc").fill("2027-05-25");
+  await dialog.getByRole("button", { name: "Lưu" }).click();
+  await expect(dialog).toContainText("ngày nghỉ Nghỉ đột xuất");
+  await page.keyboard.press("Escape");
+
+  await page.goto("/danh-muc?tab=ngay-nghi");
+  await page.getByRole("button", { name: "Xóa ngày nghỉ Nghỉ đột xuất" }).click();
+  await question.getByRole("button", { name: "Xóa" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(row(page, /^Nghỉ đột xuất/)).toHaveCount(0);
+  expect(saved("Nghỉ đột xuất")).toBe(0);
+});
