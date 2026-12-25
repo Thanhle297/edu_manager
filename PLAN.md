@@ -108,7 +108,7 @@ Trang đặt `<ExportButton href="...">` (tạo ở T1). Route do T11 viết:
 - `@/db/client`: `getDb()`, kiểu `DbExecutor`. Kiểm tra rồi ghi thì gói trong `getDb().transaction((tx) => {...}, { behavior: "immediate" })`, callback đồng bộ. `@/db/errors`: `isUniqueViolation`, `isForeignKeyViolation`, `triggerViolation`.
 - `@/domain`: toàn bộ phép tính và kiểm tra xung đột. Không viết lại trong feature; thiếu thì báo.
 - `@/components`: `PageHeader`, `DataTable` (cột khai báo trong Client Component), `ConfirmDialog` (`onConfirm` trả `false` để giữ mở), `ExportButton`; `form-kit` (`FormDialog`, `ActionForm`, `SelectField`, `CheckboxField`, `DeleteDialog`, `RowActions`, `ReturnFocus`, `runWithToast`), `TextField`, `useHydrated`, `useReturnFocus` (trả tiêu điểm khi đóng hộp thoại mở bằng state), `PrintButton`; form dùng `field` + `react-hook-form`. Component mới chỉ dùng cho feature thì đặt trong `components/` của feature đó.
-- `e2e/helpers/auth`: `loginAs(page, "admin" | "homeroomTeacher" | "dutyTeacher")`. E2E mặc định hôm nay là 2027-01-13 (thứ Tư); dữ liệu mẫu ở `@/db/seed-data`.
+- `e2e/helpers/auth`: `loginAs(page, "admin" | "homeroomTeacher" | "dutyTeacher")`. `e2e/helpers/data`: mỗi file spec gọi `test.beforeAll(resetData)` để bắt đầu từ dữ liệu mẫu sạch. E2E mặc định hôm nay là 2027-01-13 (thứ Tư); dữ liệu mẫu ở `@/db/seed-data`.
 
 **Cách làm:**
 - Thông tin nhạy cảm (học sinh, điện thoại) chỉ chọn đúng cột cần gửi xuống trình duyệt.

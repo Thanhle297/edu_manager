@@ -1,8 +1,10 @@
 import Database from "better-sqlite3";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { loginAs } from "./helpers/auth";
+import { resetData } from "./helpers/data";
 
 test.describe.configure({ mode: "serial" });
+test.beforeAll(resetData);
 
 /**
  * TKB mẫu là tất định. Bây giờ là 12:00 thứ Tư 13/01/2027. GV03 Lê Minh Đức dạy Toán:

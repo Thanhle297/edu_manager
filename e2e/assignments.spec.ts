@@ -1,9 +1,11 @@
 import Database from "better-sqlite3";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs } from "./helpers/auth";
+import { resetData } from "./helpers/data";
 
 // Các test dùng chung dữ liệu nên chạy theo thứ tự. Hôm nay là thứ Tư 13/01/2027.
 test.describe.configure({ mode: "serial" });
+test.beforeAll(resetData);
 
 const PATH = "/phan-cong";
 const DATE = "2027-01-25";
@@ -19,38 +21,6 @@ function query<T>(sql: string, ...params: unknown[]): T[] {
     db.close();
   }
 }
-
-/**
- * Các bảng spec này đổi, bảng được trỏ tới đứng trước. Mọi spec dùng chung một cơ sở dữ liệu nên chạy
- * xong phải trả lại nguyên trạng.
- */
-const TABLES = ["teaching_assignments", "timetable_versions", "timetable_slots", "substitutions"];
-let snapshot: Record<string, unknown>[][] | undefined;
-
-test.beforeAll(() => {
-  snapshot = TABLES.map((table) => query<Record<string, unknown>>(`SELECT * FROM ${table}`));
-});
-
-test.afterAll(() => {
-  if (!snapshot) return;
-  const db = new Database(process.env.DATABASE_PATH!);
-  try {
-    db.pragma("foreign_keys = ON");
-    db.transaction((rows: Record<string, unknown>[][]) => {
-      for (const table of [...TABLES].reverse()) db.prepare(`DELETE FROM ${table}`).run();
-      TABLES.forEach((table, index) => {
-        for (const row of rows[index]) {
-          const columns = Object.keys(row);
-          db.prepare(
-            `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
-          ).run(...Object.values(row));
-        }
-      });
-    }).immediate(snapshot);
-  } finally {
-    db.close();
-  }
-});
 
 const nameOf = (code: string) =>
   query<{ full_name: string }>("SELECT full_name FROM staff WHERE code = ?", code)[0].full_name;

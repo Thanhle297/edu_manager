@@ -2,9 +2,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import Database from "better-sqlite3";
 import { SEED_ACCOUNTS } from "../src/db/seed-accounts";
 import { loginAs, setOwnIp, submitLogin } from "./helpers/auth";
+import { resetData } from "./helpers/data";
 
 // Các test dùng chung dữ liệu nên chạy theo thứ tự.
 test.describe.configure({ mode: "serial" });
+test.beforeAll(resetData);
 
 async function shot(page: Page, name: string) {
   await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true });

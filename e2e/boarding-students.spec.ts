@@ -2,8 +2,10 @@ import Database from "better-sqlite3";
 import ExcelJS from "exceljs";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { loginAs } from "./helpers/auth";
+import { resetData } from "./helpers/data";
 
 test.describe.configure({ mode: "serial" });
+test.beforeAll(resetData);
 
 // Hôm nay là thứ Tư 13/01/2027. GV trực (GV12) trực ngủ phòng 3 hôm nay; GV chủ nhiệm lớp 6A.
 const TODAY = "2027-01-13";

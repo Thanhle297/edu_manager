@@ -1,8 +1,10 @@
 import Database from "better-sqlite3";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { loginAs } from "./helpers/auth";
+import { resetData } from "./helpers/data";
 
 test.describe.configure({ mode: "serial" });
+test.beforeAll(resetData);
 
 // Tuần mẫu: 11-15/01/2027, hôm nay là thứ Tư 13/01. Thứ Bảy 16/01 chưa có ai trực.
 const WEEK = "/ban-tru/truc?tuan=2027-01-11";

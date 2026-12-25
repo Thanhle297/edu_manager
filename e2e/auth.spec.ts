@@ -3,11 +3,13 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { SEED_ACCOUNTS } from "../src/db/seed-accounts";
 import { loginAs, submitLogin, uniqueIp, setOwnIp } from "./helpers/auth";
+import { resetData } from "./helpers/data";
 
 /** Tài khoản GV02 do BGH tạo trong lúc chạy; các test sau dùng lại nên chạy theo thứ tự. */
 const teacher = { email: "gv02@example.com", password: "" };
 
 test.describe.configure({ mode: "serial" });
+test.beforeAll(resetData);
 
 async function newPage(browser: Browser): Promise<Page> {
   const context = await browser.newContext();

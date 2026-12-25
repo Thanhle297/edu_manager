@@ -1,9 +1,11 @@
 import Database from "better-sqlite3";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { loginAs } from "./helpers/auth";
+import { resetData } from "./helpers/data";
 
 // Các test dùng chung dữ liệu nên chạy theo thứ tự. Hôm nay là thứ Tư 13/01/2027.
 test.describe.configure({ mode: "serial" });
+test.beforeAll(resetData);
 
 const PATH = "/thoi-khoa-bieu";
 const SEEDED = "TKB số 1 học kỳ 2";
